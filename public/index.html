@@ -12,11 +12,13 @@
 
     <link rel="stylesheet" href="/style.css">
     <link rel="stylesheet" href="/accounts.css">
+    <link rel="stylesheet" href="/profile.css">
 
     <script src="https://accounts.google.com/gsi/client" async defer></script>
 </head>
 
 <body>
+    <!-- LOGIN SCREEN -->
     <section id="login-screen" class="login-screen">
         <div class="login-card">
             <div class="brand-mark login-mark">R</div>
@@ -32,12 +34,15 @@
 
                 <form id="account-step-one" class="account-form">
                     <label for="signup-email">Email address</label>
-                    <input id="signup-email" type="email" autocomplete="email"
-                        placeholder="you@example.com" maxlength="254" required>
+                    <input id="signup-email" type="email"
+                        autocomplete="email"
+                        placeholder="you@example.com"
+                        maxlength="254" required>
 
                     <label for="signup-password">Create a password</label>
                     <input id="signup-password" type="password"
-                        autocomplete="new-password" placeholder="At least 8 characters"
+                        autocomplete="new-password"
+                        placeholder="At least 8 characters"
                         minlength="8" maxlength="128" required>
 
                     <button class="account-primary" type="submit">
@@ -54,18 +59,23 @@
 
                     <label for="signup-username">Username</label>
                     <input id="signup-username" type="text"
-                        autocomplete="username" placeholder="your_username"
+                        autocomplete="username"
+                        placeholder="your_username"
                         minlength="3" maxlength="20"
                         pattern="[A-Za-z0-9_]{3,20}"
-                        title="Use 3–20 letters, numbers, or underscores." required>
+                        title="Use 3–20 letters, numbers, or underscores."
+                        required>
 
                     <p class="account-hint">
                         3–20 characters: letters, numbers, underscores.
                     </p>
 
                     <div class="account-button-row">
-                        <button id="signup-back" class="account-secondary"
-                            type="button">Back</button>
+                        <button id="signup-back"
+                            class="account-secondary" type="button">
+                            Back
+                        </button>
+
                         <button class="account-primary" type="submit">
                             Create account <span>↗</span>
                         </button>
@@ -75,16 +85,21 @@
 
             <section id="account-login-panel" hidden>
                 <h2>Welcome <span>back.</span></h2>
-                <p class="login-description">Sign in to continue your conversations.</p>
+                <p class="login-description">
+                    Sign in to continue your conversations.
+                </p>
 
                 <form id="account-login-form" class="account-form">
                     <label for="login-email">Email address</label>
-                    <input id="login-email" type="email" autocomplete="email"
-                        placeholder="you@example.com" maxlength="254" required>
+                    <input id="login-email" type="email"
+                        autocomplete="email"
+                        placeholder="you@example.com"
+                        maxlength="254" required>
 
                     <label for="login-password">Password</label>
                     <input id="login-password" type="password"
-                        autocomplete="current-password" placeholder="Your password"
+                        autocomplete="current-password"
+                        placeholder="Your password"
                         maxlength="128" required>
 
                     <button class="account-primary" type="submit">
@@ -97,8 +112,12 @@
                 role="status" aria-live="polite"></p>
 
             <div class="account-switch">
-                <span id="account-switch-text">Already have an account?</span>
-                <button id="account-switch-button" type="button">Sign in</button>
+                <span id="account-switch-text">
+                    Already have an account?
+                </span>
+                <button id="account-switch-button" type="button">
+                    Sign in
+                </button>
             </div>
 
             <div class="account-or"><span>OR</span></div>
@@ -110,6 +129,7 @@
         </div>
     </section>
 
+    <!-- MAIN APPLICATION -->
     <div id="app-screen" class="app" hidden>
         <aside class="sidebar">
             <header class="brand">
@@ -122,13 +142,15 @@
 
             <div class="section-heading">
                 <span>YOUR SPACE</span>
-                <button id="new-chat" type="button" aria-label="New conversation">+</button>
+                <button id="new-chat" type="button"
+                    aria-label="New conversation">+</button>
             </div>
 
             <div class="search-box">
                 <span>⌕</span>
                 <input id="search" type="search"
-                    placeholder="Find a conversation..." autocomplete="off">
+                    placeholder="Find a conversation..."
+                    autocomplete="off">
             </div>
 
             <div id="conversation-list" class="conversation-list">
@@ -142,7 +164,15 @@
             <footer class="sidebar-footer">
                 <span class="status-dot"></span>
                 <span>LOCAL CONNECTION</span>
-                <button id="sign-out" type="button">SIGN OUT</button>
+
+                <button id="edit-profile" type="button">
+                    PROFILE
+                </button>
+
+                <button id="sign-out" type="button">
+                    SIGN OUT
+                </button>
+
                 <span class="version">RELAY / 01</span>
             </footer>
         </aside>
@@ -151,14 +181,22 @@
             <div class="welcome">
                 <div class="welcome-orb"><span>R</span></div>
                 <p class="eyebrow">A DIFFERENT KIND OF CONNECTION</p>
-                <h2>Good conversations<br>start <span>somewhere.</span></h2>
+
+                <h2>
+                    Good conversations<br>
+                    start <span>somewhere.</span>
+                </h2>
+
                 <p class="welcome-description">
                     A quieter space for the people who matter.
                     Your Relay experience starts here.
                 </p>
-                <button id="start-chat" class="primary-button" type="button">
+
+                <button id="start-chat" class="primary-button"
+                    type="button">
                     Start a conversation <span>↗</span>
                 </button>
+
                 <div class="welcome-bottom">
                     <span>PRIVATE BY DESIGN</span>
                     <span>BUILT FOR REAL-TIME MESSAGING</span>
@@ -167,21 +205,25 @@
         </main>
     </div>
 
-    <!-- RELAY USER SEARCH -->
+    <!-- USER SEARCH MODAL -->
     <section id="user-search-modal" class="user-search-modal"
-        role="dialog" aria-modal="true" aria-labelledby="user-search-title"
-        hidden>
+        role="dialog" aria-modal="true"
+        aria-labelledby="user-search-title" hidden>
+
         <div class="user-search-backdrop" data-close-user-search></div>
 
         <div class="user-search-card">
             <header class="user-search-header">
                 <div>
                     <p class="user-search-eyebrow">NEW CONNECTION</p>
-                    <h2 id="user-search-title">Find your people<span>.</span></h2>
+                    <h2 id="user-search-title">
+                        Find your people<span>.</span>
+                    </h2>
                     <p>Search for someone already on Relay.</p>
                 </div>
 
-                <button id="close-user-search" class="user-search-close"
+                <button id="close-user-search"
+                    class="user-search-close"
                     type="button" aria-label="Close search">×</button>
             </header>
 
@@ -196,7 +238,8 @@
             <div class="user-search-results-wrap">
                 <div class="user-search-results-heading">
                     <span>PEOPLE ON RELAY</span>
-                    <span id="user-search-status" role="status" aria-live="polite">
+                    <span id="user-search-status"
+                        role="status" aria-live="polite">
                         START TYPING
                     </span>
                 </div>
@@ -205,7 +248,9 @@
                     <div class="user-search-state">
                         <span class="user-search-state-icon">✳</span>
                         <strong>Find your next conversation.</strong>
-                        <p>Search by name, username or email address.</p>
+                        <p>
+                            Search by name, username or email address.
+                        </p>
                     </div>
                 </div>
             </div>
@@ -216,6 +261,61 @@
         </div>
     </section>
 
+    <!-- PROFILE EDITOR MODAL -->
+    <section id="profile-modal" class="profile-modal"
+        role="dialog" aria-modal="true"
+        aria-labelledby="profile-title" hidden>
+
+        <div class="profile-backdrop" data-close-profile></div>
+
+        <div class="profile-card">
+            <header class="profile-header">
+                <div>
+                    <p>YOUR ACCOUNT</p>
+                    <h2 id="profile-title">Edit profile.</h2>
+                </div>
+
+                <button id="close-profile" type="button"
+                    aria-label="Close profile">×</button>
+            </header>
+
+            <form id="profile-form">
+                <label for="profile-display-name">
+                    Display name
+                </label>
+
+                <input id="profile-display-name"
+                    type="text" maxlength="60" required>
+
+                <label for="profile-username">Username</label>
+
+                <div class="profile-username-field">
+                    <span>@</span>
+                    <input id="profile-username" type="text"
+                        minlength="3" maxlength="20"
+                        pattern="[A-Za-z0-9_]{3,20}" required>
+                </div>
+
+                <p class="profile-hint">
+                    3–20 characters. Letters, numbers and underscores.
+                </p>
+
+                <label for="profile-bio">Bio</label>
+
+                <textarea id="profile-bio" maxlength="160"
+                    placeholder="A little about you..."></textarea>
+
+                <p id="profile-status" class="profile-status"
+                    role="status" aria-live="polite"></p>
+
+                <button id="save-profile" type="submit">
+                    Save changes ↗
+                </button>
+            </form>
+        </div>
+    </section>
+
+    <!-- APPLICATION SCRIPTS -->
     <script src="/socket.io/socket.io.js"></script>
     <script src="/app.js"></script>
     <script src="/accounts.js"></script>
