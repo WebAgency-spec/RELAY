@@ -78,7 +78,7 @@ module.exports = function createMessagingRouter(db) {
             const search = String(req.query.search || '').trim();
 
             if (!search) {
-                return res.json([]);
+                return res.json({ users: [] });
             }
 
             const result = await db.query(
@@ -105,14 +105,14 @@ module.exports = function createMessagingRouter(db) {
                 ]
             );
 
-            return res.json(
-                result.rows.map((row) => ({
+            return res.json({
+                users: result.rows.map((row) => ({
                     id: row.id,
                     username: row.username,
                     displayName: row.display_name,
                     email: row.email
                 }))
-            );
+            });
         } catch (error) {
             handleError(res, error);
         }
