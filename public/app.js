@@ -21,7 +21,6 @@ let socket = null;
 let signingIn = false;
 let chatRequest = 0;
 
-// Voice-call state
 let currentCall = null;
 let localStream = null;
 let peerConnection = null;
@@ -307,7 +306,6 @@ function connectSocket() {
         loadConversations().catch(console.error);
     });
 
-    // Incoming voice-call invitation
     socket.on('call:incoming', (payload) => {
         if (!payload?.callId || currentCall) {
             if (payload?.callId) {
@@ -359,10 +357,14 @@ function connectSocket() {
             currentCall.role !== 'recipient') return;
 
         try {
-            await ensurePeerConnection();
+            currentCall.status = 'connecting';
+            updateCallScreen('Connecting securely…');
+
+            await createPeerConnection();
             await peerConnection.setRemoteDescription(
                 new RTCSessionDescription(payload.description)
             );
+
             await flushIceCandidates();
 
             const answer = await peerConnection.createAnswer();
@@ -372,12 +374,9 @@ function connectSocket() {
                 callId: currentCall.callId,
                 description: peerConnection.localDescription.toJSON()
             });
-
-            currentCall.status = 'connecting';
-            updateCallScreen('Connecting audio…');
         } catch (error) {
-            console.error('Could not answer call:', error);
-            showCallError(error.message || 'Could not answer the voice call.');
+            console.error('Could not answer voice call:', error);
+            showCallError(error.message || 'Could not connect the call.');
             await endVoiceCall();
         }
     });
@@ -394,14 +393,13 @@ function connectSocket() {
             await flushIceCandidates();
         } catch (error) {
             console.error('Could not apply call answer:', error);
-            showCallError('Could not establish the audio connection.');
+            showCallError('Could not complete the voice connection.');
+            await endVoiceCall();
         }
     });
 
-    socket.on('call:ice', async (payload) => {
-        if (!currentCall ||
-            currentCall.callId !== payload?.callId ||
-            !payload.candidate) return;
+    socket.on('call:ice-candidate', async (payload) => {
+        if (!currentCall || currentCall.callId !== payload?.callId) return;
 
         try {
             const candidate = new RTCIceCandidate(payload.candidate);
@@ -417,56 +415,51 @@ function connectSocket() {
     });
 
     socket.on('call:rejected', (payload) => {
-        if (!currentCall ||
-            currentCall.callId !== payload?.callId) return;
-
-        const message = payload.message || 'The call was declined.';
-        cleanupCall();
-        alert(message);
+        if (!currentCall || currentCall.callId !== payload?.callId) return;
+        updateCallScreen('The call was declined.');
+        setTimeout(cleanupCall, 1200);
     });
 
     socket.on('call:ended', (payload) => {
-        if (!currentCall ||
-            currentCall.callId !== payload?.callId) return;
-
-        const reason = payload.reason;
-        cleanupCall();
-
-        if (reason === 'disconnected') {
-            alert('The other person disconnected. The call has ended.');
-        }
+        if (!currentCall || currentCall.callId !== payload?.callId) return;
+        updateCallScreen('Call ended.');
+        setTimeout(cleanupCall, 700);
     });
 }
 
 async function loadConversations() {
     try {
         const data = await api('/api/conversations');
-        conversations = data.conversations || [];
-        renderConversations(searchInput?.value || '');
+        conversations = Array.isArray(data)
+            ? data
+            : (data.conversations || []);
 
-        if (activeConversationId !== null) {
-            const exists = conversations.some(
-                (item) => Number(item.id) === Number(activeConversationId)
-            );
-            if (!exists) showWelcome();
-        }
+        renderConversations(searchInput?.value || '');
     } catch (error) {
         console.error('Could not load conversations:', error);
-        if (conversationList) {
-            conversationList.textContent =
-                'Could not load conversations. Refresh to retry.';
-        }
     }
 }
 
-function renderConversations(filter = '') {
+function renderConversations(query = '') {
     if (!conversationList) return;
 
-    const query = filter.trim().toLowerCase();
-    const filtered = conversations.filter((item) =>
-        `${item.title || ''} ${item.otherName || ''} ${item.lastMessage || ''}`
-            .toLowerCase().includes(query)
-    );
+    const normalized = query.trim().toLowerCase();
+
+    const filtered = conversations.filter((conversation) => {
+        const name = (
+            conversation.title ||
+            conversation.otherName ||
+            ''
+        ).toLowerCase();
+
+        const email = (conversation.otherEmail || '').toLowerCase();
+        const message = (conversation.lastMessage || '').toLowerCase();
+
+        return !normalized ||
+            name.includes(normalized) ||
+            email.includes(normalized) ||
+            message.includes(normalized);
+    });
 
     conversationList.replaceChildren();
 
@@ -476,15 +469,15 @@ function renderConversations(filter = '') {
 
         const icon = document.createElement('div');
         icon.className = 'empty-icon';
-        icon.textContent = query ? '⌕' : '✳';
+        icon.textContent = '✳';
 
         const heading = document.createElement('h3');
-        heading.textContent = query
-            ? 'No matching conversations.'
+        heading.textContent = normalized
+            ? 'No conversations found.'
             : 'Your space, your people.';
 
         const description = document.createElement('p');
-        description.textContent = query
+        description.textContent = normalized
             ? 'Try another search.'
             : 'Start a conversation with someone on Relay.';
 
@@ -527,7 +520,7 @@ function showWelcome() {
     chatPanel.innerHTML = originalWelcome;
     renderConversations(searchInput?.value || '');
 
-    $('#start-chat')?.addEventListener('click', createConversation);
+    $('#start-chat')?.addEventListener('click', openUserSearch);
 }
 
 function joinConversation(id) {
@@ -719,7 +712,7 @@ async function openConversation(conversation) {
     input.focus();
 }
 
-// ---------------- VOICE CALLING ----------------
+// VOICE CALLING
 
 function socketRequest(eventName, payload) {
     return new Promise((resolve, reject) => {
@@ -738,46 +731,18 @@ function socketRequest(eventName, payload) {
     });
 }
 
-async function getMicrophone() {
-    if (!window.isSecureContext) {
-        throw new Error(
-            'Voice calls need HTTPS. Open Relay using your current HTTPS tunnel URL.'
-        );
+async function startVoiceCall(conversation) {
+    if (currentCall) {
+        showCallError('You are already in a call.');
+        return;
     }
 
     if (!navigator.mediaDevices?.getUserMedia) {
-        throw new Error(
-            'Microphone access is unavailable in this browser. Use a current browser over HTTPS.'
-        );
-    }
-
-    return navigator.mediaDevices.getUserMedia({
-        audio: {
-            echoCancellation: true,
-            noiseSuppression: true,
-            autoGainControl: true
-        },
-        video: false
-    });
-}
-
-async function startVoiceCall(conversation) {
-    if (currentCall || callActionInProgress) {
-        alert('A voice call is already in progress.');
+        alert('Voice calling is not available in this browser.');
         return;
     }
-
-    if (!socket?.connected) {
-        alert('Relay is reconnecting. Please try again in a moment.');
-        return;
-    }
-
-    callActionInProgress = true;
 
     try {
-        // Request microphone permission directly from the user's click.
-        localStream = await getMicrophone();
-
         const result = await socketRequest('call:start', {
             conversationId: Number(conversation.id)
         });
@@ -786,68 +751,59 @@ async function startVoiceCall(conversation) {
             callId: result.callId,
             conversationId: Number(conversation.id),
             role: 'caller',
-            peerName:
-                result.recipientName ||
-                conversation.otherName ||
-                conversation.title ||
-                'Relay contact',
+            peerName: conversation.title || conversation.otherName || 'Relay contact',
             status: 'ringing'
         };
 
         showCallScreen('outgoing');
     } catch (error) {
-        console.error('Could not start voice call:', error);
-        cleanupCall();
-        alert(error.message || 'Could not start the voice call.');
-    } finally {
-        callActionInProgress = false;
+        alert(error.message);
     }
 }
 
+function makeCallButton(label, className, handler) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = `relay-call-action ${className}`.trim();
+    button.textContent = label;
+    button.addEventListener('click', handler);
+    return button;
+}
+
 async function acceptIncomingCall() {
-    if (!currentCall ||
-        currentCall.role !== 'recipient' ||
-        callActionInProgress) return;
+    if (!currentCall || currentCall.role !== 'recipient' || callActionInProgress) {
+        return;
+    }
 
     callActionInProgress = true;
 
-    const acceptButton = callOverlay?.querySelector('[data-call-accept]');
-    if (acceptButton) acceptButton.disabled = true;
+    const button = callOverlay?.querySelector('[data-call-accept]');
+    if (button) button.disabled = true;
 
     try {
-        localStream = await getMicrophone();
-
-        // Prepare the audio connection before telling the caller we accepted.
-        await createPeerConnection();
-
-        const result = await socketRequest('call:accept', {
-            callId: currentCall.callId
-        });
-
+        await socketRequest('call:accept', { callId: currentCall.callId });
         currentCall.status = 'connecting';
-        updateCallScreen('Connecting audio…');
+        updateCallScreen('Waiting for the other person…');
     } catch (error) {
-        console.error('Could not accept call:', error);
-        showCallError(error.message || 'Could not accept this call.');
-
-        if (currentCall && socket?.connected) {
-            socket.emit('call:reject', { callId: currentCall.callId });
-        }
-
-        cleanupCall();
-        alert(error.message || 'Could not accept the voice call.');
+        showCallError(error.message);
+        if (button) button.disabled = false;
     } finally {
         callActionInProgress = false;
     }
 }
 
 async function createPeerConnection() {
-    if (!currentCall) throw new Error('No active call.');
+    if (!currentCall) throw new Error('There is no active call.');
 
-    if (peerConnection) return peerConnection;
+    if (!navigator.mediaDevices?.getUserMedia) {
+        throw new Error('Microphone access is not supported in this browser.');
+    }
 
     if (!localStream) {
-        throw new Error('Microphone access has not been granted.');
+        localStream = await navigator.mediaDevices.getUserMedia({
+            audio: true,
+            video: false
+        });
     }
 
     const pc = new RTCPeerConnection(rtcConfig);
@@ -860,7 +816,7 @@ async function createPeerConnection() {
     pc.onicecandidate = (event) => {
         if (!event.candidate || !currentCall || !socket?.connected) return;
 
-        socket.emit('call:ice', {
+        socket.emit('call:ice-candidate', {
             callId: currentCall.callId,
             candidate: event.candidate.toJSON()
         });
@@ -872,14 +828,9 @@ async function createPeerConnection() {
         if (event.streams?.[0]) {
             remoteAudio.srcObject = event.streams[0];
         } else {
-            let stream = remoteAudio.srcObject;
-
-            if (!(stream instanceof MediaStream)) {
-                stream = new MediaStream();
-                remoteAudio.srcObject = stream;
-            }
-
+            const stream = remoteAudio.srcObject || new MediaStream();
             stream.addTrack(event.track);
+            remoteAudio.srcObject = stream;
         }
 
         remoteAudio.play().catch((error) => {
@@ -985,15 +936,6 @@ function showCallScreen(mode) {
     document.body.append(callOverlay);
 }
 
-function makeCallButton(label, type, callback) {
-    const button = document.createElement('button');
-    button.type = 'button';
-    button.className = `relay-call-action ${type}`.trim();
-    button.textContent = label;
-    button.addEventListener('click', callback);
-    return button;
-}
-
 function updateCallScreen(message) {
     if (!callOverlay) return;
 
@@ -1065,7 +1007,6 @@ async function endVoiceCall() {
 
     const callId = currentCall.callId;
 
-    // Clean up locally immediately so the controls respond without waiting.
     cleanupCall();
 
     if (socket?.connected) {
@@ -1108,48 +1049,153 @@ function cleanupCall() {
     callActionInProgress = false;
 }
 
-// ---------------- END VOICE CALLING ----------------
+// USER SEARCH
 
-async function createConversation() {
-    const search = prompt(
-        'Enter the Relay username, name, or email of the person you want to message:'
-    );
-    if (search === null) return;
+let userSearchTimer = null;
+let userSearchRequest = 0;
 
-    const query = search.trim();
-    if (query.length < 2) {
-        alert('Enter at least 2 characters to search.');
+function openUserSearch() {
+    const modal = $('#user-search-modal');
+    const input = $('#user-search-input');
+    const results = $('#user-search-results');
+    const status = $('#user-search-status');
+
+    if (!modal || !input || !results || !status) return;
+
+    modal.hidden = false;
+    modal.setAttribute('aria-hidden', 'false');
+    input.value = '';
+    results.replaceChildren();
+
+    status.textContent = 'Search by name, username, or email.';
+    input.focus();
+}
+
+function closeUserSearch() {
+    const modal = $('#user-search-modal');
+    if (!modal) return;
+
+    modal.hidden = true;
+    modal.setAttribute('aria-hidden', 'true');
+    clearTimeout(userSearchTimer);
+    userSearchRequest++;
+}
+
+function renderUserSearchState(message, className = '') {
+    const results = $('#user-search-results');
+    if (!results) return;
+
+    results.replaceChildren();
+
+    const state = document.createElement('div');
+    state.className = `user-search-state ${className}`.trim();
+    state.textContent = message;
+    results.append(state);
+}
+
+function renderUserResults(users) {
+    const results = $('#user-search-results');
+    if (!results) return;
+
+    results.replaceChildren();
+
+    if (!users.length) {
+        renderUserSearchState(
+            'No Relay accounts found. Ask the person to sign in first.'
+        );
         return;
     }
 
+    users.forEach((user) => {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'user-search-result';
+
+        const avatar = document.createElement('span');
+        avatar.className = 'user-search-avatar';
+        avatar.textContent = (
+            user.displayName || user.username || 'R'
+        ).trim().charAt(0).toUpperCase();
+
+        const copy = document.createElement('span');
+        copy.className = 'user-search-copy';
+
+        const name = document.createElement('strong');
+        name.textContent = user.displayName || user.username || 'Relay user';
+
+        const detail = document.createElement('span');
+        detail.textContent = user.username
+            ? `@${user.username}`
+            : (user.email || 'Relay member');
+
+        copy.append(name, detail);
+
+        const arrow = document.createElement('span');
+        arrow.className = 'user-search-arrow';
+        arrow.textContent = '↗';
+
+        button.append(avatar, copy, arrow);
+        button.addEventListener('click', () => startConversationWith(user, button));
+        results.append(button);
+    });
+}
+
+async function searchRelayUsers(query) {
+    const requestId = ++userSearchRequest;
+    const status = $('#user-search-status');
+
+    if (query.length < 2) {
+        renderUserSearchState('Type at least 2 characters to search.');
+        if (status) status.textContent = 'Find people already on Relay.';
+        return;
+    }
+
+    if (status) status.textContent = 'Searching Relay…';
+    renderUserSearchState('Looking for people…', 'loading');
+
     try {
         const data = await api(`/api/users?search=${encodeURIComponent(query)}`);
-        const users = data.users || [];
 
-        if (!users.length) {
-            alert('No Relay users found. The other person must sign in to Relay first.');
+        if (requestId !== userSearchRequest || $('#user-search-modal')?.hidden) {
             return;
         }
 
-        let recipient = users[0];
+        const users = Array.isArray(data)
+            ? data
+            : (Array.isArray(data.users) ? data.users : []);
 
-        if (users.length > 1) {
-            const choices = users.map((user, index) =>
-                `${index + 1}. ${user.displayName} (${user.email || 'No email shown'})`
-            ).join('\n');
+        renderUserResults(users);
 
-            const choice = prompt(`Choose the person by number:\n\n${choices}`);
-            if (choice === null) return;
-
-            const index = Number(choice) - 1;
-            if (!Number.isInteger(index) || index < 0 || index >= users.length) {
-                alert('That selection is not valid.');
-                return;
-            }
-
-            recipient = users[index];
+        if (status) {
+            status.textContent = users.length
+                ? `${users.length} ${users.length === 1 ? 'person' : 'people'} found`
+                : 'Search complete';
         }
+    } catch (error) {
+        if (requestId !== userSearchRequest) return;
+        renderUserSearchState(
+            error.message || 'Search failed. Please try again.',
+            'error'
+        );
+        if (status) status.textContent = 'Could not complete search';
+    }
+}
 
+async function startConversationWith(recipient, button) {
+    if (!recipient?.id) return;
+
+    const status = $('#user-search-status');
+    const originalText =
+        button.querySelector('.user-search-copy strong')?.textContent;
+
+    button.disabled = true;
+    button.classList.add('is-loading');
+
+    if (status) {
+        status.textContent = `Opening ${originalText || 'conversation'}…`;
+    }
+
+    try {
         const result = await api('/api/conversations', {
             method: 'POST',
             body: JSON.stringify({ recipientUserId: recipient.id })
@@ -1157,23 +1203,37 @@ async function createConversation() {
 
         await loadConversations();
 
-        const conversation = result.conversation ||
-            conversations.find((item) => Number(item.id) === Number(result.id));
+        const conversationId =
+            result.conversation?.id ??
+            result.conversationId ??
+            result.id;
+
+        let conversation = conversations.find(
+            (item) => Number(item.id) === Number(conversationId)
+        );
+
+        closeUserSearch();
+
+        if (!conversation) {
+            await loadConversations();
+            conversation = conversations.find(
+                (item) => Number(item.id) === Number(conversationId)
+            );
+        }
 
         if (conversation) {
             await openConversation(conversation);
         } else {
-            await loadConversations();
-
-            const match = conversations.find((item) =>
-                Number(item.id) === Number(result.conversationId || result.id)
-            );
-
-            if (match) await openConversation(match);
-            else alert('Conversation created. Select it from the sidebar to open it.');
+            showWelcome();
         }
     } catch (error) {
-        alert(error.message);
+        button.disabled = false;
+        button.classList.remove('is-loading');
+
+        if (status) {
+            status.textContent =
+                error.message || 'Could not start conversation.';
+        }
     }
 }
 
@@ -1181,8 +1241,30 @@ searchInput?.addEventListener('input', () => {
     renderConversations(searchInput.value);
 });
 
-newChatButton?.addEventListener('click', createConversation);
-$('#start-chat')?.addEventListener('click', createConversation);
+newChatButton?.addEventListener('click', openUserSearch);
+
+$('#start-chat')?.addEventListener('click', openUserSearch);
+
+$('#close-user-search')?.addEventListener('click', closeUserSearch);
+
+$('#user-search-modal')?.addEventListener('click', (event) => {
+    if (event.target.matches('[data-close-user-search]')) {
+        closeUserSearch();
+    }
+});
+
+$('#user-search-input')?.addEventListener('input', (event) => {
+    const query = event.target.value.trim();
+
+    clearTimeout(userSearchTimer);
+    userSearchTimer = setTimeout(() => searchRelayUsers(query), 250);
+});
+
+document.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape' && !$('#user-search-modal')?.hidden) {
+        closeUserSearch();
+    }
+});
 
 signOutButton?.addEventListener('click', async () => {
     if (currentCall) {
