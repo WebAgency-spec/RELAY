@@ -1,0 +1,142 @@
+
+.profile-open {
+    overflow: hidden;
+}
+
+.profile-modal[hidden] {
+    display: none !important;
+}
+
+.profile-modal {
+    position: fixed;
+    inset: 0;
+    z-index: 6000;
+    display: grid;
+    place-items: center;
+    padding: 20px;
+    background: rgba(5, 6, 10, .82);
+    backdrop-filter: blur(14px);
+}
+
+.profile-backdrop {
+    position: absolute;
+    inset: 0;
+}
+
+.profile-card {
+    position: relative;
+    z-index: 1;
+    width: min(100%, 460px);
+    padding: 28px;
+    border: 1px solid #ffffff20;
+    border-radius: 20px;
+    background: #15161d;
+    color: white;
+    box-shadow: 0 30px 100px #0009;
+    font-family: Arial, sans-serif;
+}
+
+.profile-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 24px;
+}
+
+.profile-header p {
+    color: #ff8a4b;
+    font-size: 10px;
+    letter-spacing: 2px;
+}
+
+.profile-header h2 {
+    font-size: 26px;
+}
+
+#close-profile {
+    border: 0;
+    background: transparent;
+    color: white;
+    font-size: 28px;
+    cursor: pointer;
+}
+
+#profile-form {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+
+#profile-form label {
+    margin-top: 8px;
+    color: #ccc;
+    font-size: 13px;
+}
+
+#profile-form input,
+#profile-form textarea {
+    box-sizing: border-box;
+    width: 100%;
+    padding: 13px;
+    border: 1px solid #343641;
+    border-radius: 10px;
+    outline: none;
+    background: #0d0e13;
+    color: white;
+    font-size: 14px;
+}
+
+#profile-form input:focus,
+#profile-form textarea:focus {
+    border-color: #ff8a4b;
+}
+
+#profile-form textarea {
+    min-height: 85px;
+    resize: vertical;
+}
+
+.profile-username-field {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding-left: 12px;
+    border: 1px solid #343641;
+    border-radius: 10px;
+    background: #0d0e13;
+    color: #ff8a4b;
+}
+
+.profile-username-field input {
+    border: 0 !important;
+}
+
+.profile-hint {
+    color: #858591;
+    font-size: 11px;
+}
+
+.profile-status {
+    min-height: 20px;
+    color: #8cdbac;
+    font-size: 12px;
+}
+
+.profile-status.error {
+    color: #ff9292;
+}
+
+#save-profile {
+    padding: 14px;
+    border: 0;
+    border-radius: 10px;
+    background: linear-gradient(120deg, #ff8a4b, #f15c30);
+    color: #17100e;
+    font-weight: bold;
+    cursor: pointer;
+}
+
+#save-profile:disabled {
+    opacity: .5;
+    cursor: wait;
+}
