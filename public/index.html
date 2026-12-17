@@ -10,11 +10,9 @@
 
     <title>Relay — Messages, in motion.</title>
 
-    <!-- Stylesheets -->
     <link rel="stylesheet" href="/style.css">
     <link rel="stylesheet" href="/accounts.css">
 
-    <!-- Google Sign-In -->
     <script src="https://accounts.google.com/gsi/client" async defer></script>
 </head>
 
@@ -169,10 +167,56 @@
         </main>
     </div>
 
-    <!-- Socket.IO -->
-    <script src="/socket.io/socket.io.js"></script>
+    <!-- RELAY USER SEARCH -->
+    <section id="user-search-modal" class="user-search-modal"
+        role="dialog" aria-modal="true" aria-labelledby="user-search-title"
+        hidden>
+        <div class="user-search-backdrop" data-close-user-search></div>
 
-    <!-- Application scripts -->
+        <div class="user-search-card">
+            <header class="user-search-header">
+                <div>
+                    <p class="user-search-eyebrow">NEW CONNECTION</p>
+                    <h2 id="user-search-title">Find your people<span>.</span></h2>
+                    <p>Search for someone already on Relay.</p>
+                </div>
+
+                <button id="close-user-search" class="user-search-close"
+                    type="button" aria-label="Close search">×</button>
+            </header>
+
+            <label class="user-search-field">
+                <span aria-hidden="true">⌕</span>
+                <input id="user-search-input" type="search"
+                    placeholder="Search name, username or email..."
+                    autocomplete="off" maxlength="100">
+                <kbd>ESC</kbd>
+            </label>
+
+            <div class="user-search-results-wrap">
+                <div class="user-search-results-heading">
+                    <span>PEOPLE ON RELAY</span>
+                    <span id="user-search-status" role="status" aria-live="polite">
+                        START TYPING
+                    </span>
+                </div>
+
+                <div id="user-search-results" class="user-search-results">
+                    <div class="user-search-state">
+                        <span class="user-search-state-icon">✳</span>
+                        <strong>Find your next conversation.</strong>
+                        <p>Search by name, username or email address.</p>
+                    </div>
+                </div>
+            </div>
+
+            <footer class="user-search-footer">
+                Only registered Relay accounts appear here.
+            </footer>
+        </div>
+    </section>
+
+    <script src="/socket.io/socket.io.js"></script>
     <script src="/app.js"></script>
     <script src="/accounts.js"></script>
 </body>
