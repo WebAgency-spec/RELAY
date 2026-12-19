@@ -12,7 +12,7 @@
 
     <link rel="stylesheet" href="/style.css">
     <link rel="stylesheet" href="/accounts.css">
-    <link rel="stylesheet" href="/profile.css">
+    <link rel="stylesheet" href="/profile.css">\n    <link rel="stylesheet" href="/redesign.css">
 
     <script src="https://accounts.google.com/gsi/client" async defer></script>
 </head>
@@ -131,28 +131,42 @@
 
     <!-- MAIN APPLICATION -->
     <div id="app-screen" class="app" hidden>
-        <aside class="sidebar">
-            <header class="brand">
-                <div class="brand-mark">R</div>
-                <div>
-                    <h1>relay<span>.</span></h1>
-                    <p>Messages, in motion.</p>
+        <nav class="app-rail" aria-label="Main navigation">
+            <button id="rail-toggle" class="rail-brand" type="button" aria-label="Toggle conversations sidebar" title="Toggle sidebar">R</button>
+            <div class="rail-divider"></div>
+            <button class="rail-action active" type="button" aria-label="Chats" title="Chats">▤</button>
+            <button id="rail-new-chat" class="rail-action" type="button" aria-label="New conversation" title="New conversation">＋</button>
+            <div class="rail-spacer"></div>
+            <button id="rail-profile" class="rail-avatar" type="button" aria-label="Edit profile" title="Profile">U</button>
+        </nav>
+
+        <aside class="sidebar" id="conversation-sidebar" aria-label="Conversations">
+            <header class="sidebar-top">
+                <div class="sidebar-brand">
+                    <div class="brand-mark">R</div>
+                    <div class="sidebar-brand-copy">
+                        <h1>relay<span>.</span></h1>
+                        <p>Your conversations, connected.</p>
+                    </div>
                 </div>
+                <button id="sidebar-toggle" class="icon-button sidebar-collapse" type="button" aria-label="Collapse sidebar" title="Collapse sidebar">‹</button>
             </header>
 
-            <div class="section-heading">
-                <span>YOUR SPACE</span>
-                <button id="new-chat" type="button"
-                    aria-label="New conversation">+</button>
+            <div class="sidebar-title-row">
+                <div>
+                    <p class="eyebrow">YOUR WORKSPACE</p>
+                    <h2>Messages</h2>
+                </div>
+                <button id="new-chat" class="new-chat-button" type="button" aria-label="New conversation" title="New conversation">＋</button>
             </div>
 
-            <div class="search-box">
-                <span>⌕</span>
-                <input id="search" type="search"
-                    placeholder="Find a conversation..."
-                    autocomplete="off">
-            </div>
+            <label class="search-box" for="search">
+                <span aria-hidden="true">⌕</span>
+                <input id="search" type="search" placeholder="Search conversations" autocomplete="off">
+                <kbd>⌘ K</kbd>
+            </label>
 
+            <div class="list-caption"><span>RECENT</span><span class="live-indicator">● LIVE</span></div>
             <div id="conversation-list" class="conversation-list">
                 <div class="empty-state">
                     <div class="empty-icon">✳</div>
@@ -162,45 +176,31 @@
             </div>
 
             <footer class="sidebar-footer">
-                <span class="status-dot"></span>
-                <span>LOCAL CONNECTION</span>
-
-                <button id="edit-profile" type="button">
-                    PROFILE
+                <div class="connection-status"><span class="status-dot"></span><span>Connected to Relay</span></div>
+                <button id="edit-profile" class="account-menu-button" type="button">
+                    <span class="account-avatar">U</span>
+                    <span class="account-copy"><strong>Your profile</strong><small>Account settings</small></span>
+                    <span class="account-chevron">↗</span>
                 </button>
-
-                <button id="sign-out" type="button">
-                    SIGN OUT
-                </button>
-
-                <span class="version">RELAY / 01</span>
+                <button id="sign-out" class="sign-out-button" type="button">Sign out</button>
             </footer>
         </aside>
 
-        <main class="chat-panel">
+        <button id="sidebar-backdrop" class="sidebar-backdrop" type="button" aria-label="Close navigation"></button>
+
+        <main class="chat-panel" aria-live="polite">
             <div class="welcome">
-                <div class="welcome-orb"><span>R</span></div>
-                <p class="eyebrow">A DIFFERENT KIND OF CONNECTION</p>
-
-                <h2>
-                    Good conversations<br>
-                    start <span>somewhere.</span>
-                </h2>
-
-                <p class="welcome-description">
-                    A quieter space for the people who matter.
-                    Your Relay experience starts here.
-                </p>
-
-                <button id="start-chat" class="primary-button"
-                    type="button">
-                    Start a conversation <span>↗</span>
-                </button>
-
-                <div class="welcome-bottom">
-                    <span>PRIVATE BY DESIGN</span>
-                    <span>BUILT FOR REAL-TIME MESSAGING</span>
+                <div class="welcome-art" aria-hidden="true">
+                    <div class="welcome-orbit orbit-one"></div>
+                    <div class="welcome-orbit orbit-two"></div>
+                    <div class="welcome-core">R<span>.</span></div>
+                    <span class="float-dot dot-one"></span><span class="float-dot dot-two"></span><span class="float-dot dot-three"></span>
                 </div>
+                <p class="eyebrow">A LITTLE CLOSER, EVERY DAY</p>
+                <h2>Make room for<br><span>good conversations.</span></h2>
+                <p class="welcome-description">Pick up where you left off, or start something new. Your people are just a message away.</p>
+                <button id="start-chat" class="primary-button" type="button">Start a conversation <span>↗</span></button>
+                <div class="welcome-footnote"><span>PRIVATE CONVERSATIONS</span><span>REAL-TIME CONNECTION</span></div>
             </div>
         </main>
     </div>
@@ -319,6 +319,6 @@
     <script src="/socket.io/socket.io.js"></script>
     <script src="/app.js"></script>
     <script src="/accounts.js"></script>
-    <script src="/Profile.js"></script>
+    <script src="/Profile.js"></script>\n    <script src="/shell.js"></script>
 </body>
 </html>
