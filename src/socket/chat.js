@@ -402,7 +402,12 @@ module.exports = function registerChatHandlers(io, db, socket) {
         });
 
         // WEBRTC SIGNALING
-        for (const event of ['call:offer', 'call:answer', 'call:ice']) {
+        for (const event of [
+            'call:offer',
+            'call:answer',
+            'call:ice',
+            'call:ice-candidate'
+        ]) {
             socket.on(event, (payload, callback) => {
                 const call = getCallForParticipant(
                     payload?.callId,
