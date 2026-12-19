@@ -5,22 +5,16 @@
     const chatPanel = document.querySelector('.chat-panel');
     const railToggle = document.getElementById('rail-toggle');
     const sidebarToggle = document.getElementById('sidebar-toggle');
-    const newChat = document.getElementById('new-chat');
-    const railNewChat = document.getElementById('rail-new-chat');
-    const railProfile = document.getElementById('rail-profile');
-    const editProfile = document.getElementById('edit-profile');
 
     if (!app || !sidebar || !chatPanel) return;
 
     const mobile = window.matchMedia('(max-width: 760px)');
     const openDrawer = () => {
         app.classList.add('sidebar-open');
-        document.body.classList.add('drawer-open');
         backdrop?.setAttribute('aria-hidden', 'false');
     };
     const closeDrawer = () => {
         app.classList.remove('sidebar-open');
-        document.body.classList.remove('drawer-open');
         backdrop?.setAttribute('aria-hidden', 'true');
     };
     const toggleSidebar = () => {
@@ -34,8 +28,6 @@
     railToggle?.addEventListener('click', toggleSidebar);
     sidebarToggle?.addEventListener('click', toggleSidebar);
     backdrop?.addEventListener('click', closeDrawer);
-    railNewChat?.addEventListener('click', () => newChat?.click());
-    railProfile?.addEventListener('click', () => editProfile?.click());
 
     document.addEventListener('click', (event) => {
         const item = event.target.closest('.conversation-item');
