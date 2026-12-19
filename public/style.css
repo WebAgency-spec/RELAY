@@ -313,3 +313,59 @@ button:focus-visible, input:focus-visible, textarea:focus-visible { outline: 2px
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
 }
+
+/* Phone refinement: one clear create action, comfortable touch layout */
+@media (max-width: 760px) {
+  .app { height: 100dvh; min-height: 0; }
+  .sidebar {
+    width: min(90vw, 360px);
+    padding: max(18px, env(safe-area-inset-top)) 18px max(12px, env(safe-area-inset-bottom));
+    border-radius: 0 22px 22px 0;
+  }
+  .sidebar-top { margin-bottom: 25px; }
+  .sidebar-brand-copy p { font-size: 11px; }
+  .sidebar-title-row { margin-bottom: 17px; }
+  .sidebar-title-row h2 { font-size: 23px; }
+  .new-chat-button { width: 44px; height: 44px; border-radius: 14px; }
+  .search-box { min-height: 49px; }
+  .search-box input { min-width: 0; font-size: 16px; }
+  .search-box kbd { display: none; }
+  .list-caption { margin-top: 23px; }
+  .conversation-list { padding-bottom: 16px; overscroll-behavior: contain; }
+  .conversation-item { min-height: 70px; padding: 12px 10px; }
+  .sidebar-footer { padding-bottom: 3px; }
+  .account-menu-button { min-height: 54px; }
+  .sign-out-button { min-height: 38px; padding-left: 10px; }
+  .chat-panel { height: 100dvh; min-height: 0; }
+  .relay-chat { height: 100%; min-height: 0; }
+  .relay-chat-header { min-height: 68px; }
+  .relay-chat-heading { overflow: hidden; }
+  .relay-chat-heading p { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .relay-messages { overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
+  .relay-composer { padding-bottom: max(12px, env(safe-area-inset-bottom)); }
+  .relay-composer textarea { min-height: 46px; max-height: 112px; font-size: 16px; }
+  .relay-send { min-width: 62px; min-height: 46px; }
+  .mobile-back-button { width: 42px; height: 42px; flex-basis: 42px; }
+  .user-search-modal, .profile-modal { padding: max(10px, env(safe-area-inset-top)) 12px max(10px, env(safe-area-inset-bottom)); }
+  .user-search-card, .profile-card { max-height: calc(100dvh - 24px); overflow-y: auto; }
+}
+@media (max-width: 420px) {
+  .sidebar { width: min(92vw, 360px); }
+  .sidebar-brand-copy h1 { font-size: 22px; }
+  .sidebar-title-row h2 { font-size: 22px; }
+  .relay-chat-header { gap: 8px; padding-right: 10px; padding-left: 10px; }
+  .relay-chat-avatar { width: 38px; height: 38px; flex-basis: 38px; }
+  .relay-call-button { width: 40px; height: 40px; }
+  .relay-composer { gap: 7px; }
+  .relay-send { padding: 0 13px; }
+  .relay-message { max-width: 91%; }
+}
+@media (max-height: 620px) and (max-width: 760px) {
+  .sidebar-top { margin-bottom: 15px; }
+  .sidebar-title-row { margin-bottom: 12px; }
+  .list-caption { margin-top: 15px; }
+  .welcome { padding-top: 12px; padding-bottom: 12px; }
+  .welcome-art { width: 110px; height: 110px; margin-bottom: 12px; }
+  .welcome-core { width: 62px; height: 62px; font-size: 29px; }
+  .welcome-footnote { margin-top: 20px; }
+}
