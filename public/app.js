@@ -274,7 +274,7 @@ async function showApp(user) {
     loginScreen.hidden = true;
     appScreen.hidden = false;
 
-    addChatStyles();
+    // The responsive design system now owns all application styling.
     connectSocket();
     await loadConversations();
 }
@@ -490,6 +490,9 @@ function renderConversations(query = '') {
         const item = document.createElement('button');
         item.type = 'button';
         item.className = 'conversation-item';
+        const conversationName =
+            conversation.title || conversation.otherName || 'Conversation';
+        item.dataset.avatar = conversationName.trim().charAt(0).toUpperCase();
 
         if (Number(conversation.id) === Number(activeConversationId)) {
             item.classList.add('active');
