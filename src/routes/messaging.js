@@ -109,8 +109,7 @@ module.exports = function createMessagingRouter(db) {
                 users: result.rows.map((row) => ({
                     id: row.id,
                     username: row.username,
-                    displayName: row.display_name,
-                    email: row.email
+                    displayName: row.display_name
                 }))
             });
         } catch (error) {
