@@ -425,7 +425,7 @@ module.exports = function registerChatHandlers(io, db, socket) {
                     ? call.recipientId
                     : call.callerId;
 
-                const field = event === 'call:ice'
+                const field = event === 'call:ice' || event === 'call:ice-candidate'
                     ? 'candidate'
                     : 'description';
 
