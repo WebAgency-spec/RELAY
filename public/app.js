@@ -662,14 +662,18 @@ async function openConversation(conversation) {
 
         messages.replaceChildren();
 
-        if (!data.messages?.length) {
+        const messageHistory = Array.isArray(data)
+            ? data
+            : (Array.isArray(data.messages) ? data.messages : []);
+
+        if (!messageHistory.length) {
             const notice = document.createElement('div');
             notice.className = 'relay-notice';
             notice.textContent =
                 'This is the beginning of your conversation. Say hello!';
             messages.append(notice);
         } else {
-            data.messages.forEach(appendMessage);
+            messageHistory.forEach(appendMessage);
         }
     } catch (error) {
         if (requestId === chatRequest) {
