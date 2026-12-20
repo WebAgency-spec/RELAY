@@ -56,8 +56,8 @@
         const card = modal.querySelector('.profile-card');
         if (!card || reducedMotion()) return Promise.resolve();
 
-        const source = (reverse ? openButton : element)?.getBoundingClientRect();
-        const target = (reverse ? openButton : card).getBoundingClientRect();
+        const source = (reverse ? card : element)?.getBoundingClientRect();
+        const target = (reverse ? element : card).getBoundingClientRect();
         if (!source || !target) return Promise.resolve();
 
         const fromX = source.left + source.width / 2;
