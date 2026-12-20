@@ -689,7 +689,7 @@ async function openConversation(conversation) {
         });
         layout.insertBefore(tray, composer);
     });
-    let recorder = null, recordingStream = null;
+    let recorder = null, recordingStream = null, recordingStartedAt = 0;
     voiceButton.addEventListener('click', async () => {
         if (recorder?.state === 'recording') { recorder.stop(); voiceButton.textContent = '🎙️'; return; }
         if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) { alert('Voice recording is not supported in this browser.'); return; }
@@ -713,13 +713,14 @@ async function openConversation(conversation) {
                         conversationId: id,
                         audioBase64,
                         mimeType: mime,
-                        durationSeconds: Math.max(1, Math.round(blob.size / 24000))
+                        durationSeconds: Math.max(1, Math.round((Date.now() - recordingStartedAt) / 1000))
                     }, result => {
                         if (!result?.ok) alert(result?.error || 'Voice message could not be sent.');
                     });
                 };
                 reader.readAsDataURL(blob);
             };
+            recordingStartedAt = Date.now();
             recorder.start(); voiceButton.textContent = '⏹️';
             setTimeout(() => { if (recorder?.state === 'recording') recorder.stop(); }, 60000);
         } catch (error) { alert(error.message || 'Microphone access was denied.'); }
