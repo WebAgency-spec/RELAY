@@ -324,6 +324,7 @@ module.exports = function createMessagingRouter(db) {
                     m.media_mime,
                     m.created_at,
                     m.edited_at,
+                    m.deleted_at,
                     m.message_type,
                     m.duration_seconds,
                     u.display_name AS sender_name
@@ -351,7 +352,9 @@ module.exports = function createMessagingRouter(db) {
                     mediaMime: row.media_mime || null,
                     createdAt: row.created_at,
                     editedAt: row.edited_at,
-                    type: row.message_type || 'text',
+                    deletedAt: row.deleted_at,
+                    deleted: Boolean(row.deleted_at),
+                    type: row.deleted_at ? 'deleted' : (row.message_type || 'text'),
                     durationSeconds: row.duration_seconds || 0,
                     audioUrl: row.message_type === 'voice'
                         ? `/api/messages/${row.id}/audio`
@@ -396,7 +399,8 @@ module.exports = function createMessagingRouter(db) {
                  FROM messages m
                  JOIN conversation_members cm ON cm.conversation_id = m.conversation_id
                  WHERE m.id = $1 AND cm.user_id = $2
-                   AND m.message_type = 'voice' AND m.media_data IS NOT NULL`,
+                   AND m.message_type = 'voice' AND m.media_data IS NOT NULL
+                   AND m.deleted_at IS NULL`,
                 [messageId, user.id]
             );
             const voice = result.rows[0];
