@@ -936,7 +936,7 @@ async function openConversation(conversation) {
             playRelaySound('error');
         }
     });
-    layout.append(header, messages, composer);
+    layout.append(header, messages, recordingStatus, composer);
     chatPanel.append(layout);
 
     joinConversation(id);
