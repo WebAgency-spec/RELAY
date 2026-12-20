@@ -319,6 +319,9 @@ module.exports = function createMessagingRouter(db) {
                     m.conversation_id,
                     m.sender_id,
                     m.body,
+                    m.message_type,
+                    encode(m.media_data, 'base64') AS media_data,
+                    m.media_mime,
                     m.created_at,
                     m.edited_at,
                     u.display_name AS sender_name
@@ -341,6 +344,9 @@ module.exports = function createMessagingRouter(db) {
                     senderId: row.sender_id,
                     senderName: row.sender_name,
                     body: row.body,
+                    messageType: row.message_type || 'text',
+                    mediaData: row.media_data || null,
+                    mediaMime: row.media_mime || null,
                     createdAt: row.created_at,
                     editedAt: row.edited_at
                 }))
