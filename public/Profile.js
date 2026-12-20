@@ -71,7 +71,7 @@
                 ? [{ transform: 'translate(0, 0) scale(1)', opacity: 1 }, { transform: startTransform, opacity: .72 }]
                 : [{ transform: startTransform, opacity: .72 }, { transform: 'translate(0, 0) scale(1)', opacity: 1 }],
             {
-                duration: reverse ? 390 : 560,
+                duration: reverse ? 240 : 340,
                 easing: reverse
                     ? 'cubic-bezier(.55, 0, .8, .35)'
                     : 'cubic-bezier(.16, 1, .3, 1)',
@@ -83,7 +83,7 @@
             reverse
                 ? [{ backgroundColor: 'rgba(4,6,11,.78)' }, { backgroundColor: 'rgba(4,6,11,0)' }]
                 : [{ backgroundColor: 'rgba(4,6,11,0)' }, { backgroundColor: 'rgba(4,6,11,.78)' }],
-            { duration: reverse ? 300 : 460, easing: 'ease-out', fill: 'both' }
+            { duration: reverse ? 190 : 260, easing: 'ease-out', fill: 'both' }
         );
 
         return Promise.all([animation.finished, shade.finished])
