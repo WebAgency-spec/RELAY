@@ -76,6 +76,10 @@ db.initializeDatabase = async function () {
             edited_at TIMESTAMPTZ
         );
 
+        ALTER TABLE messages ADD COLUMN IF NOT EXISTS message_type TEXT NOT NULL DEFAULT 'text';
+        ALTER TABLE messages ADD COLUMN IF NOT EXISTS media_data BYTEA;
+        ALTER TABLE messages ADD COLUMN IF NOT EXISTS media_mime TEXT;
+
         CREATE INDEX IF NOT EXISTS idx_messages_conversation
             ON messages(conversation_id, id);
 
