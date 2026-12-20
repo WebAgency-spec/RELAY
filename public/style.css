@@ -584,3 +584,173 @@ button:focus-visible, input:focus-visible, textarea:focus-visible { outline: 2px
 @media (prefers-reduced-motion:reduce) {
   .relay-core-float, .relay-chat { animation:none !important; }
 }
+
+
+/* RELAY glassmorphism pass — translucent layers over visible ambient light */
+:root {
+  --glass-panel: rgba(24, 29, 46, .48);
+  --glass-panel-strong: rgba(24, 29, 46, .68);
+  --glass-stroke: rgba(225, 231, 255, .19);
+  --glass-highlight: rgba(255, 255, 255, .13);
+  --glass-blur: 28px;
+}
+.app {
+  position: relative;
+  isolation: isolate;
+  background:
+    radial-gradient(ellipse 52% 45% at 12% 8%, rgba(126, 102, 255, .28), transparent 72%),
+    radial-gradient(ellipse 42% 48% at 88% 84%, rgba(35, 185, 174, .16), transparent 72%),
+    radial-gradient(ellipse 34% 38% at 72% 4%, rgba(88, 117, 220, .15), transparent 72%),
+    #090d18;
+}
+.app::before, .app::after {
+  content: ""; position: absolute; z-index: -1; width: 34vw; height: 34vw;
+  min-width: 260px; min-height: 260px; border-radius: 50%; filter: blur(75px);
+  opacity: .24; pointer-events: none;
+}
+.app::before { top: 8%; left: 27%; background: #7764ff; }
+.app::after { right: 3%; bottom: -12%; background: #28a99f; }
+.app-rail {
+  background: rgba(10, 14, 26, .42);
+  border-right: 1px solid var(--glass-stroke);
+  box-shadow: inset -1px 0 var(--glass-highlight);
+  backdrop-filter: blur(var(--glass-blur)) saturate(165%);
+  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(165%);
+}
+.sidebar {
+  background: rgba(16, 21, 36, .48);
+  border-right: 1px solid var(--glass-stroke);
+  box-shadow: inset -1px 0 var(--glass-highlight), 12px 0 42px rgba(0,0,0,.10);
+  backdrop-filter: blur(32px) saturate(170%);
+  -webkit-backdrop-filter: blur(32px) saturate(170%);
+}
+.chat-panel {
+  background:
+    radial-gradient(ellipse at 70% 12%, rgba(139,124,255,.13), transparent 42%),
+    radial-gradient(ellipse at 8% 92%, rgba(44,184,167,.09), transparent 35%),
+    rgba(8, 12, 23, .22);
+}
+.relay-chat-header {
+  background: rgba(23, 28, 46, .38);
+  border-bottom: 1px solid var(--glass-stroke);
+  box-shadow: inset 0 1px var(--glass-highlight);
+  backdrop-filter: blur(30px) saturate(175%);
+  -webkit-backdrop-filter: blur(30px) saturate(175%);
+}
+.relay-chat-avatar, .relay-call-button, .mobile-back-button {
+  background: linear-gradient(145deg, rgba(157,145,255,.28), rgba(66,179,190,.13));
+  border: 1px solid rgba(220,225,255,.23);
+  box-shadow: inset 0 1px var(--glass-highlight), 0 8px 24px rgba(0,0,0,.16);
+}
+.relay-messages { position: relative; }
+.relay-message {
+  background: rgba(35, 42, 62, .43);
+  border: 1px solid rgba(223,230,255,.17);
+  box-shadow: inset 0 1px rgba(255,255,255,.10), 0 12px 32px rgba(0,0,0,.12);
+  backdrop-filter: blur(18px) saturate(150%);
+  -webkit-backdrop-filter: blur(18px) saturate(150%);
+}
+.relay-message.mine {
+  background: linear-gradient(135deg, rgba(139,124,255,.34), rgba(82,116,196,.24));
+  border-color: rgba(193,184,255,.30);
+  box-shadow: inset 0 1px rgba(255,255,255,.20), 0 12px 32px rgba(46,35,110,.16);
+}
+.relay-composer {
+  margin: 0 22px 18px;
+  padding: 12px;
+  gap: 10px;
+  border: 1px solid rgba(225,231,255,.20);
+  border-radius: 23px;
+  background: rgba(23, 29, 47, .54);
+  box-shadow: inset 0 1px rgba(255,255,255,.15), 0 16px 42px rgba(0,0,0,.20);
+  backdrop-filter: blur(32px) saturate(180%);
+  -webkit-backdrop-filter: blur(32px) saturate(180%);
+}
+.relay-composer textarea {
+  background: rgba(7, 11, 21, .32);
+  border: 1px solid rgba(225,231,255,.14);
+  border-radius: 16px;
+  box-shadow: inset 0 1px 5px rgba(0,0,0,.12);
+}
+.relay-tool, .relay-send {
+  border: 1px solid rgba(225,231,255,.18);
+  box-shadow: inset 0 1px rgba(255,255,255,.14), 0 6px 18px rgba(0,0,0,.12);
+}
+.search-box, .account-menu-button, .relay-theme-toggle {
+  background: rgba(255,255,255,.055);
+  border: 1px solid rgba(225,231,255,.17);
+  box-shadow: inset 0 1px rgba(255,255,255,.08);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+}
+.conversation-item.active {
+  background: linear-gradient(110deg, rgba(139,124,255,.22), rgba(91,126,191,.10));
+  border: 1px solid rgba(190,181,255,.22);
+  box-shadow: inset 0 1px rgba(255,255,255,.12), 0 8px 25px rgba(0,0,0,.10);
+  backdrop-filter: blur(18px);
+}
+.login-screen {
+  background:
+    radial-gradient(ellipse at 18% 18%, rgba(139,124,255,.28), transparent 38%),
+    radial-gradient(ellipse at 82% 82%, rgba(42,184,170,.18), transparent 38%),
+    #090d18;
+}
+.login-card, .user-search-card, .profile-card, .relay-call-history-card, .relay-call-card {
+  background: rgba(22, 28, 45, .56);
+  border: 1px solid rgba(225,231,255,.22);
+  box-shadow: inset 0 1px rgba(255,255,255,.16), 0 30px 90px rgba(0,0,0,.30);
+  backdrop-filter: blur(34px) saturate(175%);
+  -webkit-backdrop-filter: blur(34px) saturate(175%);
+}
+.user-search-modal, .profile-modal { background: rgba(5,8,16,.42); }
+.relay-toast, .relay-emoji-tray, .relay-message-menu {
+  background: rgba(25, 31, 49, .78);
+  border: 1px solid rgba(225,231,255,.20);
+  box-shadow: inset 0 1px rgba(255,255,255,.12), 0 20px 55px rgba(0,0,0,.26);
+  backdrop-filter: blur(28px) saturate(170%);
+  -webkit-backdrop-filter: blur(28px) saturate(170%);
+}
+:root[data-theme="light"] .app {
+  background:
+    radial-gradient(ellipse at 12% 8%, rgba(137,119,255,.22), transparent 42%),
+    radial-gradient(ellipse at 88% 86%, rgba(61,190,177,.15), transparent 40%),
+    #e9edf8;
+}
+:root[data-theme="light"] .app-rail { background: rgba(255,255,255,.42); }
+:root[data-theme="light"] .sidebar { background: rgba(255,255,255,.48); }
+:root[data-theme="light"] .chat-panel {
+  background:
+    radial-gradient(ellipse at 70% 12%, rgba(139,124,255,.13), transparent 42%),
+    rgba(246,248,255,.25);
+}
+:root[data-theme="light"] .relay-chat-header,
+:root[data-theme="light"] .relay-composer {
+  background: rgba(255,255,255,.48);
+  border-color: rgba(61,73,112,.16);
+}
+:root[data-theme="light"] .relay-message {
+  background: rgba(255,255,255,.52);
+  border-color: rgba(255,255,255,.78);
+  box-shadow: inset 0 1px rgba(255,255,255,.85), 0 12px 30px rgba(57,67,105,.08);
+}
+:root[data-theme="light"] .relay-message.mine {
+  background: linear-gradient(135deg, rgba(225,219,255,.78), rgba(219,232,255,.66));
+  border-color: rgba(119,104,218,.25);
+}
+:root[data-theme="light"] .login-card,
+:root[data-theme="light"] .user-search-card,
+:root[data-theme="light"] .profile-card,
+:root[data-theme="light"] .relay-call-history-card,
+:root[data-theme="light"] .relay-call-card {
+  background: rgba(255,255,255,.60);
+  border-color: rgba(255,255,255,.85);
+}
+@media (max-width: 760px) {
+  .relay-composer { margin: 0 9px max(10px, env(safe-area-inset-bottom)); padding: 8px; border-radius: 19px; }
+  .sidebar { background: rgba(16,21,36,.76); }
+  :root[data-theme="light"] .sidebar { background: rgba(255,255,255,.78); }
+}
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .app-rail, .sidebar, .relay-chat-header, .relay-message, .relay-composer,
+  .login-card, .user-search-card, .profile-card { background-color: rgba(20,25,37,.94); }
+}
