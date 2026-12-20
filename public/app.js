@@ -787,6 +787,33 @@ async function openConversation(conversation) {
         'Objects': ['🚀','🎧','🎮','📸','💻','⚡','🌈','☕','🍕','🎵','🏆','💡']
     };
 
+    const emojiSearchTerms = {
+        '😀': 'happy smile grin', '😂': 'laugh funny tears joy',
+        '🥹': 'touched emotional teary', '😍': 'love heart eyes',
+        '😎': 'cool sunglasses', '😭': 'cry sad tears',
+        '😊': 'smile happy blush', '😉': 'wink playful',
+        '🤔': 'think question wonder', '🙌': 'celebrate hands praise',
+        '🙏': 'please thanks prayer', '💀': 'dead skull funny',
+        '👍': 'like yes approve', '👎': 'dislike no',
+        '👏': 'clap applause', '🔥': 'fire lit hot',
+        '❤️': 'love heart red', '💯': 'hundred perfect',
+        '✨': 'sparkle magic shine', '🎉': 'party celebration',
+        '🥳': 'party birthday', '🤝': 'handshake deal',
+        '👀': 'eyes look watch', '🫶': 'heart hands love',
+        '😅': 'nervous sweat smile', '🤣': 'rofl laugh',
+        '🥰': 'love affection', '😘': 'kiss love',
+        '🤩': 'star struck excited', '🥲': 'smile tear',
+        '😴': 'sleep tired', '🤯': 'mind blown shock',
+        '😤': 'angry frustrated', '🤗': 'hug hello',
+        '🤫': 'quiet secret', '🫡': 'salute respect',
+        '🚀': 'rocket launch space', '🎧': 'headphones music',
+        '🎮': 'game gaming controller', '📸': 'camera photo',
+        '💻': 'computer laptop coding', '⚡': 'lightning energy',
+        '🌈': 'rainbow colorful', '☕': 'coffee drink',
+        '🍕': 'pizza food', '🎵': 'music note song',
+        '🏆': 'trophy win award', '💡': 'idea light bulb'
+    };
+
     emojiButton.addEventListener('click', () => {
         let tray = layout.querySelector('.relay-emoji-tray');
         if (tray) { tray.remove(); emojiButton.setAttribute('aria-expanded', 'false'); return; }
@@ -810,7 +837,11 @@ async function openConversation(conversation) {
             grid.replaceChildren();
             const normalized = query.trim().toLowerCase();
             Object.entries(emojiGroups).forEach(([group, emojis]) => {
-                const matches = emojis.filter(emoji => !normalized || group.toLowerCase().includes(normalized));
+                const matches = emojis.filter(emoji =>
+                    !normalized ||
+                    group.toLowerCase().includes(normalized) ||
+                    (emojiSearchTerms[emoji] || '').includes(normalized)
+                );
                 if (!matches.length) return;
                 const label = document.createElement('div');
                 label.className = 'relay-emoji-group-title';
