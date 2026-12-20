@@ -447,3 +447,55 @@ button:focus-visible, input:focus-visible, textarea:focus-visible { outline: 2px
 @media (prefers-reduced-motion: reduce) {
   .relay-mic-button.is-recording, .relay-recording-dot { animation: none; }
 }
+
+
+/* Message actions: edit and delete */
+.relay-message { position: relative; }
+.relay-message-actions {
+  position: absolute; top: 5px; right: 6px; z-index: 5;
+  opacity: 0; pointer-events: none; transition: opacity .16s ease;
+}
+.relay-message.mine:hover .relay-message-actions,
+.relay-message.mine:focus-within .relay-message-actions {
+  opacity: 1; pointer-events: auto;
+}
+.relay-message-more {
+  display: grid; place-items: center; width: 29px; height: 27px;
+  border: 1px solid var(--line); border-radius: 9px;
+  background: var(--surface); color: var(--text); font-size: 19px;
+  line-height: 1; cursor: pointer; box-shadow: 0 3px 10px rgba(0,0,0,.12);
+}
+.relay-message-more:hover, .relay-message-more[aria-expanded="true"] {
+  border-color: var(--accent); background: var(--accent-wash);
+}
+.relay-message-menu {
+  position: absolute; top: 32px; right: 0; z-index: 20;
+  display: flex; flex-direction: column; gap: 3px; min-width: 178px;
+  padding: 6px; border: 1px solid var(--line); border-radius: 12px;
+  background: var(--surface); box-shadow: 0 14px 38px rgba(0,0,0,.28);
+}
+.relay-message-menu[hidden] { display: none; }
+.relay-message-menu button {
+  width: 100%; min-height: 37px; padding: 0 10px;
+  border: 0; border-radius: 8px; background: transparent;
+  color: var(--text); text-align: left; font: inherit; font-size: 11px;
+  cursor: pointer;
+}
+.relay-message-menu button:hover { background: var(--accent-wash); }
+.relay-message-menu button.is-danger { color: #ef7180; }
+.relay-message-menu button.is-danger:hover { background: #e4546218; }
+.relay-message-body.is-deleted {
+  color: var(--muted); font-style: italic; opacity: .82;
+}
+.relay-message-edited {
+  color: var(--muted); font-size: 9px; font-style: italic;
+}
+@media (hover: none) {
+  .relay-message.mine .relay-message-actions {
+    opacity: 1; pointer-events: auto;
+  }
+  .relay-message-more { width: 31px; height: 29px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .relay-message-actions { transition: none; }
+}
