@@ -560,46 +560,43 @@ function formatTime(value) {
 function appendMessage(message) {
     const list = $('#relay-messages');
     if (!list) return;
-
     list.querySelector('.relay-notice')?.remove();
-
-    if (list.querySelector(`[data-message-id="${Number(message.id)}"]`)) {
-        return;
-    }
+    if (list.querySelector(`[data-message-id="${Number(message.id)}"]`)) return;
 
     const bubble = document.createElement('div');
     bubble.className = 'relay-message';
     bubble.dataset.messageId = String(message.id);
+    if (Number(message.senderId) === Number(currentUser?.id)) bubble.classList.add('mine');
 
-    if (Number(message.senderId) === Number(currentUser?.id)) {
-        bubble.classList.add('mine');
-    }
-
-    if (message.messageType === 'audio' && message.mediaData) {
+    const body = document.createElement('div');
+    if (message.type === 'voice' || message.messageType === 'audio') {
         const voice = document.createElement('div');
         voice.className = 'relay-voice';
-        const icon = document.createElement('span'); icon.textContent = '🎤';
-        const audio = document.createElement('audio'); audio.controls = true; audio.preload = 'metadata';
-        audio.src = `data:${message.mediaMime || 'audio/webm'};base64,${message.mediaData}`;
-        voice.append(icon, audio); bubble.append(voice);
+        const icon = document.createElement('span');
+        icon.textContent = '🎤';
+        const audio = document.createElement('audio');
+        audio.controls = true;
+        audio.preload = 'none';
+        audio.src = message.audioUrl || `/api/messages/${message.id}/audio`;
+        audio.setAttribute('aria-label', 'Voice message');
+        voice.append(icon, audio);
+        body.append(voice);
     } else {
-        const body = document.createElement('div'); body.textContent = message.body; bubble.append(body);
+        body.textContent = message.body || '';
     }
+    bubble.append(body);
 
     const meta = document.createElement('div');
     meta.className = 'relay-message-meta';
-
     if (!bubble.classList.contains('mine')) {
         const sender = document.createElement('span');
         sender.textContent = message.senderName || 'Relay user';
         meta.append(sender);
     }
-
     const time = document.createElement('span');
     time.textContent = formatTime(message.createdAt);
     meta.append(time);
-
-    bubble.append(body, meta);
+    bubble.append(meta);
     list.append(bubble);
     list.scrollTop = list.scrollHeight;
 }
@@ -711,8 +708,15 @@ async function openConversation(conversation) {
                 const reader = new FileReader();
                 reader.onload = () => {
                     const mime = (blob.type || 'audio/webm').split(';')[0];
-                    const data = String(reader.result).replace(/^data:[^,]+,/, `data:${mime};base64,`);
-                    socket.emit('chat:send', { conversationId: id, messageType: 'audio', mediaData: data, mediaMime: mime, body: 'Voice message' }, result => { if (!result?.ok) alert(result?.error || 'Voice message could not be sent.'); });
+                    const audioBase64 = String(reader.result).split(',')[1] || '';
+                    socket.emit('chat:voice', {
+                        conversationId: id,
+                        audioBase64,
+                        mimeType: mime,
+                        durationSeconds: Math.max(1, Math.round(blob.size / 24000))
+                    }, result => {
+                        if (!result?.ok) alert(result?.error || 'Voice message could not be sent.');
+                    });
                 };
                 reader.readAsDataURL(blob);
             };
@@ -787,16 +791,50 @@ async function openConversation(conversation) {
 
 // VOICE CALLING
 
-function showCallHistory() {
+async function showCallHistory() {
     document.querySelector('.relay-call-history')?.remove();
-    let history = []; try { history = JSON.parse(localStorage.getItem('relay_call_history') || '[]'); } catch {}
-    const overlay = document.createElement('div'); overlay.className = 'relay-call-history';
-    const card = document.createElement('section'); card.className = 'relay-call-history-card';
-    const close = document.createElement('button'); close.type = 'button'; close.textContent = 'Close'; close.addEventListener('click', () => overlay.remove());
-    const title = document.createElement('h2'); title.textContent = '📞 Call history'; card.append(close, title);
-    if (!history.length) { const empty = document.createElement('p'); empty.textContent = 'No calls yet.'; card.append(empty); }
-    history.slice(0,30).forEach(item => { const row = document.createElement('div'); row.className = 'relay-call-history-item'; row.textContent = `${item.name} · ${item.result} · ${new Date(item.at).toLocaleString()}${item.duration ? ` · ${item.duration}` : ''}`; card.append(row); });
-    overlay.addEventListener('click', event => { if (event.target === overlay) overlay.remove(); }); overlay.append(card); document.body.append(overlay);
+    const overlay = document.createElement('div');
+    overlay.className = 'relay-call-history';
+    overlay.setAttribute('role', 'dialog');
+    overlay.setAttribute('aria-modal', 'true');
+    const card = document.createElement('section');
+    card.className = 'relay-call-history-card';
+    const close = document.createElement('button');
+    close.type = 'button';
+    close.textContent = 'Close';
+    close.addEventListener('click', () => overlay.remove());
+    const title = document.createElement('h2');
+    title.textContent = '📞 Call history';
+    const list = document.createElement('div');
+    list.textContent = 'Loading call history…';
+    card.append(close, title, list);
+    overlay.addEventListener('click', event => {
+        if (event.target === overlay) overlay.remove();
+    });
+    overlay.append(card);
+    document.body.append(overlay);
+
+    try {
+        const data = await api('/api/calls');
+        list.replaceChildren();
+        if (!data.calls?.length) {
+            const empty = document.createElement('p');
+            empty.textContent = 'No calls yet.';
+            list.append(empty);
+            return;
+        }
+        data.calls.forEach(call => {
+            const row = document.createElement('div');
+            row.className = 'relay-call-history-item';
+            const duration = Number(call.duration_seconds) || 0;
+            const when = new Date(call.started_at);
+            const dateText = Number.isNaN(when.getTime()) ? '' : when.toLocaleString();
+            row.textContent = `${call.direction === 'outgoing' ? '↗' : '↙'} ${call.peer_name || 'Relay contact'} · ${call.status} · ${duration ? `${Math.floor(duration / 60)}m ${duration % 60}s` : 'No answer'} · ${dateText}`;
+            list.append(row);
+        });
+    } catch (error) {
+        list.textContent = error.message || 'Could not load call history.';
+    }
 }
 
 function socketRequest(eventName, payload) {
@@ -1127,12 +1165,6 @@ function removeCallScreen() {
 
 function cleanupCall() {
     if (callDurationTicker) { clearInterval(callDurationTicker); callDurationTicker = null; }
-    if (currentCall) {
-        let history = []; try { history = JSON.parse(localStorage.getItem('relay_call_history') || '[]'); } catch {}
-        const seconds = currentCall.startedAt ? Math.max(0, Math.floor((Date.now() - currentCall.startedAt) / 1000)) : 0;
-        history.unshift({ name: currentCall.peerName || 'Relay contact', result: currentCall.startedAt ? 'Completed' : 'Missed / ended', at: new Date().toISOString(), duration: seconds ? `${Math.floor(seconds/60)}m ${seconds%60}s` : '' });
-        try { localStorage.setItem('relay_call_history', JSON.stringify(history.slice(0,50))); } catch {}
-    }
     if (peerConnection) {
         peerConnection.onicecandidate = null;
         peerConnection.ontrack = null;
