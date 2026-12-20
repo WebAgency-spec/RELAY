@@ -31,6 +31,69 @@ let callActionInProgress = false;
 
 const originalWelcome = chatPanel.innerHTML;
 
+const RELAY_SOUND_KEY = 'relay_sound_enabled';
+let relayAudioContext = null;
+let relayToastTimer = null;
+
+function relaySoundsEnabled() {
+    return localStorage.getItem(RELAY_SOUND_KEY) !== 'false';
+}
+
+function unlockRelayAudio() {
+    const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+    if (!AudioContextClass) return;
+    if (!relayAudioContext) relayAudioContext = new AudioContextClass();
+    if (relayAudioContext.state === 'suspended') relayAudioContext.resume().catch(() => {});
+}
+
+function playRelaySound(kind = 'sent') {
+    if (!relaySoundsEnabled()) return;
+    unlockRelayAudio();
+    if (!relayAudioContext || relayAudioContext.state !== 'running') return;
+
+    const patterns = {
+        sent: [660, 880],
+        received: [740, 990],
+        call: [520, 660, 780],
+        error: [260, 190]
+    };
+    const notes = patterns[kind] || patterns.sent;
+    const start = relayAudioContext.currentTime;
+
+    notes.forEach((frequency, index) => {
+        const oscillator = relayAudioContext.createOscillator();
+        const gain = relayAudioContext.createGain();
+        const at = start + index * 0.105;
+        oscillator.type = 'sine';
+        oscillator.frequency.setValueAtTime(frequency, at);
+        gain.gain.setValueAtTime(0.0001, at);
+        gain.gain.exponentialRampToValueAtTime(0.075, at + 0.018);
+        gain.gain.exponentialRampToValueAtTime(0.0001, at + 0.095);
+        oscillator.connect(gain);
+        gain.connect(relayAudioContext.destination);
+        oscillator.start(at);
+        oscillator.stop(at + 0.11);
+    });
+}
+
+function showRelayToast(message, type = 'success') {
+    let toast = document.querySelector('.relay-toast');
+    if (!toast) {
+        toast = document.createElement('div');
+        toast.className = 'relay-toast';
+        toast.setAttribute('role', 'status');
+        toast.setAttribute('aria-live', 'polite');
+        document.body.append(toast);
+    }
+    toast.textContent = message;
+    toast.dataset.type = type;
+    toast.classList.add('visible');
+    clearTimeout(relayToastTimer);
+    relayToastTimer = setTimeout(() => toast.classList.remove('visible'), 2300);
+}
+
+document.addEventListener('pointerdown', unlockRelayAudio, { once: true });
+
 const rtcConfig = {
     iceServers: [
         { urls: 'stun:stun.l.google.com:19302' },
@@ -310,6 +373,13 @@ function connectSocket() {
     });
 
     socket.on('chat:message', (message) => {
+        const isMine = Number(message.senderId) === Number(currentUser?.id);
+        if (!isMine) {
+            playRelaySound('received');
+            if (Number(message.conversationId) !== Number(activeConversationId)) {
+                showRelayToast(`New message from ${message.senderName || 'your contact'}`);
+            }
+        }
         if (Number(message.conversationId) === Number(activeConversationId)) {
             appendMessage(message);
         }
@@ -334,6 +404,8 @@ function connectSocket() {
             status: 'ringing'
         };
 
+        playRelaySound('call');
+        showRelayToast(`Incoming call from ${currentCall.peerName}`);
         showCallScreen('incoming');
     });
 
@@ -675,25 +747,125 @@ async function openConversation(conversation) {
     send.textContent = 'Send';
 
     const emojiButton = document.createElement('button');
-    emojiButton.type = 'button'; emojiButton.className = 'relay-tool'; emojiButton.textContent = '😊'; emojiButton.title = 'Add emoji';
+    emojiButton.type = 'button';
+    emojiButton.className = 'relay-tool relay-emoji-button';
+    emojiButton.textContent = '😊';
+    emojiButton.title = 'Open emoji picker';
+    emojiButton.setAttribute('aria-label', 'Open emoji picker');
+
     const voiceButton = document.createElement('button');
-    voiceButton.type = 'button'; voiceButton.className = 'relay-tool'; voiceButton.textContent = '🎙️'; voiceButton.title = 'Record voice message';
-    composer.append(emojiButton, voiceButton, input, send);
+    voiceButton.type = 'button';
+    voiceButton.className = 'relay-tool relay-mic-button';
+    voiceButton.textContent = '🎙️';
+    voiceButton.title = 'Record voice message';
+    voiceButton.setAttribute('aria-label', 'Start voice recording');
+
+    const soundButton = document.createElement('button');
+    soundButton.type = 'button';
+    soundButton.className = 'relay-tool relay-sound-button';
+    soundButton.textContent = relaySoundsEnabled() ? '🔔' : '🔕';
+    soundButton.title = relaySoundsEnabled() ? 'Mute message sounds' : 'Enable message sounds';
+    soundButton.setAttribute('aria-label', soundButton.title);
+    soundButton.setAttribute('aria-pressed', String(relaySoundsEnabled()));
+    soundButton.addEventListener('click', () => {
+        const enabled = !relaySoundsEnabled();
+        localStorage.setItem(RELAY_SOUND_KEY, String(enabled));
+        soundButton.textContent = enabled ? '🔔' : '🔕';
+        soundButton.title = enabled ? 'Mute message sounds' : 'Enable message sounds';
+        soundButton.setAttribute('aria-label', soundButton.title);
+        soundButton.setAttribute('aria-pressed', String(enabled));
+        if (enabled) { unlockRelayAudio(); playRelaySound('sent'); }
+        showRelayToast(enabled ? 'Message sounds enabled' : 'Message sounds muted');
+    });
+
+    composer.append(emojiButton, voiceButton, soundButton, input, send);
+
+    const emojiGroups = {
+        'Popular': ['😀','😂','🥹','😍','😎','😭','😊','😉','🤔','🙌','🙏','💀'],
+        'Reactions': ['👍','👎','👏','🔥','❤️','💯','✨','🎉','🥳','🤝','👀','🫶'],
+        'Faces': ['😅','🤣','🥰','😘','🤩','🥲','😴','🤯','😤','🤗','🤫','🫡'],
+        'Objects': ['🚀','🎧','🎮','📸','💻','⚡','🌈','☕','🍕','🎵','🏆','💡']
+    };
+
     emojiButton.addEventListener('click', () => {
         let tray = layout.querySelector('.relay-emoji-tray');
-        if (tray) { tray.remove(); return; }
-        tray = document.createElement('div'); tray.className = 'relay-emoji-tray';
-        ['😀','😂','🥹','😍','😎','😭','🔥','❤️','👍','🎉','🤝','✨','👀','🙏','💀','🚀'].forEach(emoji => {
-            const choice = document.createElement('button'); choice.type = 'button'; choice.textContent = emoji;
-            choice.addEventListener('click', () => { input.value += emoji; input.focus(); }); tray.append(choice);
-        });
+        if (tray) { tray.remove(); emojiButton.setAttribute('aria-expanded', 'false'); return; }
+
+        tray = document.createElement('section');
+        tray.className = 'relay-emoji-tray';
+        tray.setAttribute('aria-label', 'Emoji picker');
+
+        const search = document.createElement('input');
+        search.className = 'relay-emoji-search';
+        search.type = 'search';
+        search.placeholder = 'Find an emoji…';
+        search.setAttribute('aria-label', 'Search emoji');
+        tray.append(search);
+
+        const grid = document.createElement('div');
+        grid.className = 'relay-emoji-grid';
+        tray.append(grid);
+
+        const renderEmojiGrid = (query = '') => {
+            grid.replaceChildren();
+            const normalized = query.trim().toLowerCase();
+            Object.entries(emojiGroups).forEach(([group, emojis]) => {
+                const matches = emojis.filter(emoji => !normalized || group.toLowerCase().includes(normalized));
+                if (!matches.length) return;
+                const label = document.createElement('div');
+                label.className = 'relay-emoji-group-title';
+                label.textContent = group;
+                grid.append(label);
+                const row = document.createElement('div');
+                row.className = 'relay-emoji-group';
+                matches.forEach(emoji => {
+                    const choice = document.createElement('button');
+                    choice.type = 'button';
+                    choice.textContent = emoji;
+                    choice.setAttribute('aria-label', `Insert ${emoji}`);
+                    choice.addEventListener('click', () => {
+                        const start = input.selectionStart ?? input.value.length;
+                        const end = input.selectionEnd ?? input.value.length;
+                        input.setRangeText(emoji, start, end, 'end');
+                        input.focus();
+                    });
+                    row.append(choice);
+                });
+                grid.append(row);
+            });
+            if (!grid.children.length) grid.textContent = 'No matching emoji group.';
+        };
+        search.addEventListener('input', () => renderEmojiGrid(search.value));
+        renderEmojiGrid();
         layout.insertBefore(tray, composer);
+        emojiButton.setAttribute('aria-expanded', 'true');
+        search.focus();
     });
-    let recorder = null, recordingStream = null, recordingStartedAt = 0;
+
+    const recordingStatus = document.createElement('div');
+    recordingStatus.className = 'relay-recording-status';
+    recordingStatus.hidden = true;
+    recordingStatus.innerHTML = '<span class="relay-recording-dot"></span><span class="relay-recording-label">Recording voice message</span><span class="relay-recording-time">00:00</span><button type="button" class="relay-recording-stop">Stop & send</button>';
+    layout.append(recordingStatus);
+
+    let recorder = null, recordingStream = null, recordingStartedAt = 0, recordingTimer = null;
+    const recordingTime = recordingStatus.querySelector('.relay-recording-time');
+    const recordingLabel = recordingStatus.querySelector('.relay-recording-label');
+    const stopRecordingButton = recordingStatus.querySelector('.relay-recording-stop');
+
+    const stopRecording = () => {
+        if (recorder?.state === 'recording') recorder.stop();
+    };
+    stopRecordingButton.addEventListener('click', stopRecording);
     voiceButton.addEventListener('click', async () => {
-        if (recorder?.state === 'recording') { recorder.stop(); voiceButton.textContent = '🎙️'; return; }
-        if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) { alert('Voice recording is not supported in this browser.'); return; }
+        if (recorder?.state === 'recording') { stopRecording(); return; }
+        if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) {
+            showRelayToast('Voice recording is not supported in this browser.', 'error');
+            playRelaySound('error');
+            return;
+        }
         try {
+            unlockRelayAudio();
             recordingStream = await navigator.mediaDevices.getUserMedia({ audio: true });
             const formats = ['audio/webm;codecs=opus','audio/webm','audio/ogg;codecs=opus'];
             const format = formats.find(type => MediaRecorder.isTypeSupported(type));
@@ -701,10 +873,26 @@ async function openConversation(conversation) {
             const chunks = [];
             recorder.ondataavailable = event => { if (event.data?.size) chunks.push(event.data); };
             recorder.onstop = () => {
-                recordingStream?.getTracks().forEach(track => track.stop()); recordingStream = null; voiceButton.textContent = '🎙️';
+                clearInterval(recordingTimer);
+                recordingStream?.getTracks().forEach(track => track.stop());
+                recordingStream = null;
+                voiceButton.textContent = '🎙️';
+                voiceButton.classList.remove('is-recording');
+                voiceButton.title = 'Record voice message';
+                voiceButton.setAttribute('aria-label', 'Start voice recording');
+                recordingStatus.hidden = true;
+
                 const blob = new Blob(chunks, { type: recorder.mimeType || 'audio/webm' });
                 if (!blob.size) return;
-                if (blob.size > 1300000) { alert('That recording is too large. Please record a shorter clip.'); return; }
+                if (blob.size > 1300000) {
+                    showRelayToast('Recording is too large. Try a shorter clip.', 'error');
+                    playRelaySound('error');
+                    return;
+                }
+
+                recordingLabel.textContent = 'Sending voice message…';
+                recordingTime.textContent = ' ';
+                recordingStatus.hidden = false;
                 const reader = new FileReader();
                 reader.onload = () => {
                     const mime = (blob.type || 'audio/webm').split(';')[0];
@@ -715,15 +903,38 @@ async function openConversation(conversation) {
                         mimeType: mime,
                         durationSeconds: Math.max(1, Math.round((Date.now() - recordingStartedAt) / 1000))
                     }, result => {
-                        if (!result?.ok) alert(result?.error || 'Voice message could not be sent.');
+                        recordingStatus.hidden = true;
+                        if (!result?.ok) {
+                            showRelayToast(result?.error || 'Voice message could not be sent.', 'error');
+                            playRelaySound('error');
+                            return;
+                        }
+                        playRelaySound('sent');
+                        showRelayToast('Voice message sent');
                     });
                 };
                 reader.readAsDataURL(blob);
             };
             recordingStartedAt = Date.now();
-            recorder.start(); voiceButton.textContent = '⏹️';
-            setTimeout(() => { if (recorder?.state === 'recording') recorder.stop(); }, 60000);
-        } catch (error) { alert(error.message || 'Microphone access was denied.'); }
+            recorder.start();
+            voiceButton.textContent = '⏹';
+            voiceButton.classList.add('is-recording');
+            voiceButton.title = 'Stop and send recording';
+            voiceButton.setAttribute('aria-label', 'Stop and send recording');
+            recordingStatus.hidden = false;
+            recordingLabel.textContent = 'Recording voice message';
+            recordingTime.textContent = '00:00';
+            recordingTimer = setInterval(() => {
+                const seconds = Math.min(60, Math.floor((Date.now() - recordingStartedAt) / 1000));
+                recordingTime.textContent = `${String(Math.floor(seconds / 60)).padStart(2, '0')}:${String(seconds % 60).padStart(2, '0')}`;
+            }, 250);
+            setTimeout(() => { if (recorder?.state === 'recording') stopRecording(); }, 60000);
+        } catch (error) {
+            recordingStream?.getTracks().forEach(track => track.stop());
+            recordingStream = null;
+            showRelayToast(error.message || 'Microphone access was denied.', 'error');
+            playRelaySound('error');
+        }
     });
     layout.append(header, messages, composer);
     chatPanel.append(layout);
@@ -771,11 +982,14 @@ async function openConversation(conversation) {
             send.disabled = false;
 
             if (!result?.ok) {
-                alert(result?.error || 'Message could not be sent.');
+                showRelayToast(result?.error || 'Message could not be sent.', 'error');
+                playRelaySound('error');
                 return;
             }
 
             input.value = '';
+            playRelaySound('sent');
+            showRelayToast('Message sent');
             input.focus();
         });
     });
