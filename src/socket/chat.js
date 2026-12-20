@@ -158,9 +158,24 @@ module.exports = function registerChatHandlers(io, db, socket) {
             try {
                 const conversationId = payload?.conversationId;
 
-                const body = typeof payload?.body === 'string'
-                    ? payload.body.trim()
-                    : '';
+                const messageType = payload?.messageType === 'audio' ? 'audio' : 'text';
+                const body = typeof payload?.body === 'string' ? payload.body.trim() : '';
+                const mediaData = typeof payload?.mediaData === 'string' ? payload.mediaData : '';
+                const mediaMime = typeof payload?.mediaMime === 'string' ? payload.mediaMime : '';
+                let mediaBuffer = null;
+
+                if (messageType === 'audio') {
+                    const match = mediaData.match(/^data:(audio\/[a-zA-Z0-9.+-]+)(?:;[a-zA-Z0-9=.+-]+)*;base64,([A-Za-z0-9+/=]+)$/);
+                    if (!match || !/^audio\//.test(mediaMime) || match[1] !== mediaMime || match[2].length > 1800000) {
+                        return acknowledge(callback, { ok: false, error: 'Voice messages must be valid audio under 1.3 MB.' });
+                    }
+                    mediaBuffer = Buffer.from(match[2], 'base64');
+                    if (!mediaBuffer.length || mediaBuffer.length > 1300000) {
+                        return acknowledge(callback, { ok: false, error: 'Voice message is too large. Please record a shorter clip.' });
+                    }
+                } else if (!body || body.length > 4000) {
+                    return acknowledge(callback, { ok: false, error: 'Messages must contain 1–4000 characters.' });
+                }
 
                 if (
                     !Number.isSafeInteger(conversationId) ||
@@ -169,13 +184,6 @@ module.exports = function registerChatHandlers(io, db, socket) {
                     return acknowledge(callback, {
                         ok: false,
                         error: 'Invalid conversation.'
-                    });
-                }
-
-                if (!body || body.length > 4000) {
-                    return acknowledge(callback, {
-                        ok: false,
-                        error: 'Messages must contain 1–4000 characters.'
                     });
                 }
 
@@ -195,10 +203,10 @@ module.exports = function registerChatHandlers(io, db, socket) {
 
                 const inserted = await db.query(
                     `INSERT INTO messages
-                        (conversation_id, sender_id, body)
-                     VALUES ($1, $2, $3)
+                        (conversation_id, sender_id, body, message_type, media_data, media_mime)
+                     VALUES ($1, $2, $3, $4, $5, $6)
                      RETURNING id`,
-                    [conversationId, userId, body]
+                    [conversationId, userId, messageType === 'audio' ? 'Voice message' : body, messageType, mediaBuffer, messageType === 'audio' ? mediaMime : null]
                 );
 
                 const messageResult = await db.query(
@@ -208,6 +216,9 @@ module.exports = function registerChatHandlers(io, db, socket) {
                         m.sender_id AS "senderId",
                         u.display_name AS "senderName",
                         m.body,
+                        m.message_type AS "messageType",
+                        encode(m.media_data, 'base64') AS "mediaData",
+                        m.media_mime AS "mediaMime",
                         m.created_at AS "createdAt"
                      FROM messages m
                      JOIN users u ON u.id = m.sender_id
