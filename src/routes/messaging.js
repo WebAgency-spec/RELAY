@@ -324,6 +324,8 @@ module.exports = function createMessagingRouter(db) {
                     m.media_mime,
                     m.created_at,
                     m.edited_at,
+                    m.message_type,
+                    m.duration_seconds,
                     u.display_name AS sender_name
                  FROM (
                      SELECT *
@@ -348,12 +350,61 @@ module.exports = function createMessagingRouter(db) {
                     mediaData: row.media_data || null,
                     mediaMime: row.media_mime || null,
                     createdAt: row.created_at,
-                    editedAt: row.edited_at
+                    editedAt: row.edited_at,
+                    type: row.message_type || 'text',
+                    durationSeconds: row.duration_seconds || 0,
+                    audioUrl: row.message_type === 'voice'
+                        ? `/api/messages/${row.id}/audio`
+                        : null
                 }))
             );
         } catch (error) {
             handleError(res, error);
         }
+    });
+
+    router.get('/calls', async (req, res) => {
+        try {
+            const user = await requireUser(req, res);
+            if (!user) return;
+            const result = await db.query(
+                `SELECT cl.call_id, cl.conversation_id, cl.status,
+                        cl.started_at, cl.answered_at, cl.ended_at, cl.duration_seconds,
+                        CASE WHEN cl.caller_id = $1 THEN recipient.display_name ELSE caller.display_name END AS peer_name,
+                        CASE WHEN cl.caller_id = $1 THEN 'outgoing' ELSE 'incoming' END AS direction
+                 FROM call_logs cl
+                 JOIN users caller ON caller.id = cl.caller_id
+                 JOIN users recipient ON recipient.id = cl.recipient_id
+                 WHERE cl.caller_id = $1 OR cl.recipient_id = $1
+                 ORDER BY cl.started_at DESC LIMIT 50`,
+                [user.id]
+            );
+            return res.json({ calls: result.rows });
+        } catch (error) { handleError(res, error); }
+    });
+
+    router.get('/messages/:messageId/audio', async (req, res) => {
+        try {
+            const user = await requireUser(req, res);
+            if (!user) return;
+            const messageId = Number(req.params.messageId);
+            if (!Number.isSafeInteger(messageId) || messageId < 1) {
+                return res.status(400).json({ error: 'Invalid voice message.' });
+            }
+            const result = await db.query(
+                `SELECT m.media_data, m.media_mime
+                 FROM messages m
+                 JOIN conversation_members cm ON cm.conversation_id = m.conversation_id
+                 WHERE m.id = $1 AND cm.user_id = $2
+                   AND m.message_type = 'voice' AND m.media_data IS NOT NULL`,
+                [messageId, user.id]
+            );
+            const voice = result.rows[0];
+            if (!voice) return res.status(404).json({ error: 'Voice message not found.' });
+            res.setHeader('Content-Type', voice.media_mime || 'audio/webm');
+            res.setHeader('Cache-Control', 'private, no-store');
+            return res.send(voice.media_data);
+        } catch (error) { handleError(res, error); }
     });
 
     return router;
