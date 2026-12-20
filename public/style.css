@@ -774,3 +774,14 @@ button:focus-visible, input:focus-visible, textarea:focus-visible { outline: 2px
 :root[data-theme="light"] .profile-username-field > span {
   color: #6656d8;
 }
+
+
+/* Profile navigation: a restrained spatial transition, not a pop-in */
+.profile-card {
+  transform-origin: center center;
+  backface-visibility: hidden;
+  will-change: transform, opacity;
+}
+@media (prefers-reduced-motion: reduce) {
+  .profile-card { will-change: auto; }
+}
