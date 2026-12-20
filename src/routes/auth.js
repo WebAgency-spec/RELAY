@@ -15,6 +15,48 @@ const SESSION_DURATION = 7 * 24 * 60 * 60 * 1000;
 
 module.exports = function createAuthRouter(db) {
     const router = express.Router();
+    const authAttempts = new Map();
+    const AUTH_WINDOW_MS = 15 * 60 * 1000;
+    const AUTH_MAX_ATTEMPTS = 12;
+
+    function rateLimitAuth(req, res, next) {
+        const now = Date.now();
+        const key = `${req.path}:${req.ip || req.socket.remoteAddress || 'unknown'}`;
+        let entry = authAttempts.get(key);
+
+        if (!entry || now - entry.startedAt >= AUTH_WINDOW_MS) {
+            entry = { startedAt: now, count: 0 };
+        }
+
+        entry.count += 1;
+        authAttempts.set(key, entry);
+
+        if (authAttempts.size > 5000) {
+            for (const [storedKey, storedEntry] of authAttempts) {
+                if (now - storedEntry.startedAt >= AUTH_WINDOW_MS) {
+                    authAttempts.delete(storedKey);
+                }
+            }
+        }
+
+        const remaining = Math.max(0, AUTH_MAX_ATTEMPTS - entry.count);
+        res.setHeader('RateLimit-Limit', String(AUTH_MAX_ATTEMPTS));
+        res.setHeader('RateLimit-Remaining', String(remaining));
+
+        if (entry.count > AUTH_MAX_ATTEMPTS) {
+            const retryAfter = Math.max(
+                1,
+                Math.ceil((AUTH_WINDOW_MS - (now - entry.startedAt)) / 1000)
+            );
+            res.setHeader('Retry-After', String(retryAfter));
+            return res.status(429).json({
+                error: 'Too many authentication attempts. Please try again later.'
+            });
+        }
+
+        return next();
+    }
+
 
     function parseCookies(req) {
         const cookies = {};
@@ -146,7 +188,7 @@ module.exports = function createAuthRouter(db) {
     }
 
     // REGISTER
-    router.post('/register', async (req, res) => {
+    router.post('/register', rateLimitAuth, async (req, res) => {
         try {
             const { email, password, username } = req.body;
 
@@ -228,7 +270,7 @@ module.exports = function createAuthRouter(db) {
     });
 
     // LOGIN
-    router.post('/login', async (req, res) => {
+    router.post('/login', rateLimitAuth, async (req, res) => {
         try {
             const { email, password } = req.body;
 
@@ -270,7 +312,7 @@ module.exports = function createAuthRouter(db) {
     });
 
     // GOOGLE LOGIN
-    router.post('/google', async (req, res) => {
+    router.post('/google', rateLimitAuth, async (req, res) => {
         try {
             const { credential } = req.body;
 

@@ -16,16 +16,13 @@ const registerChatHandlers = require('./src/socket/chat');
 const app = express();
 const server = http.createServer(app);
 
-const io = new Server(server, {
-    cors: {
-        origin: true,
-        credentials: true
-    }
-});
+// The browser client is served by this same origin, so cross-origin
+// Socket.IO access is unnecessary and remains disabled.
+const io = new Server(server, { maxHttpBufferSize: 4 * 1024 * 1024 });
 
 app.set('trust proxy', 1);
 
-app.use(express.json({ limit: '1mb' }));
+app.use(express.json({ limit: '3mb' }));
 
 app.use(express.static(path.join(__dirname, 'public')));
 

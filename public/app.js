@@ -30,6 +30,96 @@ let pendingIceCandidates = [];
 let callActionInProgress = false;
 
 const originalWelcome = chatPanel.innerHTML;
+const RELAY_THEME_KEY = 'relay_theme';
+function applyRelayTheme(theme) {
+    const next = theme === 'light' ? 'light' : 'dark';
+    document.documentElement.dataset.theme = next;
+    localStorage.setItem(RELAY_THEME_KEY, next);
+    const button = document.getElementById('relay-theme-toggle');
+    if (button) {
+        button.querySelector('[data-theme-label]').textContent = next === 'dark' ? 'Dark appearance' : 'Light appearance';
+        button.querySelector('[data-theme-icon]').textContent = next === 'dark' ? '☾' : '☀';
+        button.setAttribute('aria-label', `Switch to ${next === 'dark' ? 'light' : 'dark'} appearance`);
+    }
+}
+function installRelayThemeControl() {
+    const footer = document.querySelector('.sidebar-footer');
+    if (!footer || document.getElementById('relay-theme-toggle')) return;
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.id = 'relay-theme-toggle';
+    button.className = 'relay-theme-toggle';
+    button.innerHTML = '<span data-theme-label>Dark appearance</span><span data-theme-icon>☾</span>';
+    button.addEventListener('click', () => applyRelayTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'));
+    const profileButton = footer.querySelector('#edit-profile');
+    footer.insertBefore(button, profileButton || footer.firstChild);
+    applyRelayTheme(localStorage.getItem(RELAY_THEME_KEY) || 'dark');
+}
+applyRelayTheme(localStorage.getItem(RELAY_THEME_KEY) || 'dark');
+
+
+const RELAY_SOUND_KEY = 'relay_sound_enabled';
+let relayAudioContext = null;
+let relayToastTimer = null;
+
+function relaySoundsEnabled() {
+    return localStorage.getItem(RELAY_SOUND_KEY) !== 'false';
+}
+
+function unlockRelayAudio() {
+    const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+    if (!AudioContextClass) return;
+    if (!relayAudioContext) relayAudioContext = new AudioContextClass();
+    if (relayAudioContext.state === 'suspended') relayAudioContext.resume().catch(() => {});
+}
+
+function playRelaySound(kind = 'sent') {
+    if (!relaySoundsEnabled()) return;
+    unlockRelayAudio();
+    if (!relayAudioContext || relayAudioContext.state !== 'running') return;
+
+    const patterns = {
+        sent: [660, 880],
+        received: [740, 990],
+        call: [520, 660, 780],
+        error: [260, 190]
+    };
+    const notes = patterns[kind] || patterns.sent;
+    const start = relayAudioContext.currentTime;
+
+    notes.forEach((frequency, index) => {
+        const oscillator = relayAudioContext.createOscillator();
+        const gain = relayAudioContext.createGain();
+        const at = start + index * 0.105;
+        oscillator.type = 'sine';
+        oscillator.frequency.setValueAtTime(frequency, at);
+        gain.gain.setValueAtTime(0.0001, at);
+        gain.gain.exponentialRampToValueAtTime(0.075, at + 0.018);
+        gain.gain.exponentialRampToValueAtTime(0.0001, at + 0.095);
+        oscillator.connect(gain);
+        gain.connect(relayAudioContext.destination);
+        oscillator.start(at);
+        oscillator.stop(at + 0.11);
+    });
+}
+
+function showRelayToast(message, type = 'success') {
+    let toast = document.querySelector('.relay-toast');
+    if (!toast) {
+        toast = document.createElement('div');
+        toast.className = 'relay-toast';
+        toast.setAttribute('role', 'status');
+        toast.setAttribute('aria-live', 'polite');
+        document.body.append(toast);
+    }
+    toast.textContent = message;
+    toast.dataset.type = type;
+    toast.classList.add('visible');
+    clearTimeout(relayToastTimer);
+    relayToastTimer = setTimeout(() => toast.classList.remove('visible'), 2300);
+}
+
+document.addEventListener('pointerdown', unlockRelayAudio, { once: true });
 
 const rtcConfig = {
     iceServers: [
@@ -171,6 +261,16 @@ function addChatStyles() {
             font:inherit; outline:none;
         }
         .relay-composer textarea:focus { border-color:var(--accent); }
+        .relay-tool { min-width:42px; border:1px solid var(--border); border-radius:12px; background:var(--panel-soft); color:var(--text); cursor:pointer; font-size:19px; }
+        .relay-emoji-tray { display:flex; gap:6px; padding:8px 12px; flex-wrap:wrap; border-top:1px solid var(--border); }
+        .relay-emoji-tray button { border:0; background:transparent; font-size:22px; cursor:pointer; padding:5px; }
+        .relay-voice { display:flex; align-items:center; gap:8px; min-width:210px; }
+        .relay-voice audio { width:min(100%,260px); height:34px; }
+        .relay-call-duration { font-variant-numeric:tabular-nums; }
+        .relay-call-history { position:fixed; inset:0; z-index:100000; display:grid; place-items:center; padding:20px; background:#08090dcc; backdrop-filter:blur(12px); }
+        .relay-call-history-card { width:min(100%,440px); max-height:80vh; overflow:auto; padding:22px; border:1px solid var(--border); border-radius:20px; background:var(--panel); color:var(--text); }
+        .relay-call-history-card button { float:right; }
+        .relay-call-history-item { padding:12px 0; border-bottom:1px solid var(--border); font-size:13px; }
         .relay-send {
             border:0; border-radius:12px; padding:0 20px;
             background:var(--accent); color:#17100c;
@@ -271,10 +371,11 @@ function addChatStyles() {
 
 async function showApp(user) {
     currentUser = user;
+    installRelayThemeControl();
     loginScreen.hidden = true;
     appScreen.hidden = false;
 
-    addChatStyles();
+    // The responsive design system now owns all application styling.
     connectSocket();
     await loadConversations();
 }
@@ -299,7 +400,24 @@ function connectSocket() {
         console.error('Relay connection error:', error.message);
     });
 
+    socket.on('chat:message:updated', (message) => {
+        applyMessageUpdate(message);
+        loadConversations().catch(console.error);
+    });
+
+    socket.on('chat:message:deleted', (message) => {
+        applyMessageUpdate({ ...message, deletedAt: message.deletedAt || true, messageType: 'deleted' });
+        loadConversations().catch(console.error);
+    });
+
     socket.on('chat:message', (message) => {
+        const isMine = Number(message.senderId) === Number(currentUser?.id);
+        if (!isMine) {
+            playRelaySound('received');
+            if (Number(message.conversationId) !== Number(activeConversationId)) {
+                showRelayToast(`New message from ${message.senderName || 'your contact'}`);
+            }
+        }
         if (Number(message.conversationId) === Number(activeConversationId)) {
             appendMessage(message);
         }
@@ -324,6 +442,8 @@ function connectSocket() {
             status: 'ringing'
         };
 
+        playRelaySound('call');
+        showRelayToast(`Incoming call from ${currentCall.peerName}`);
         showCallScreen('incoming');
     });
 
@@ -490,6 +610,9 @@ function renderConversations(query = '') {
         const item = document.createElement('button');
         item.type = 'button';
         item.className = 'conversation-item';
+        const conversationName =
+            conversation.title || conversation.otherName || 'Conversation';
+        item.dataset.avatar = conversationName.trim().charAt(0).toUpperCase();
 
         if (Number(conversation.id) === Number(activeConversationId)) {
             item.classList.add('active');
@@ -544,43 +667,160 @@ function formatTime(value) {
     });
 }
 
-function appendMessage(message) {
-    const list = $('#relay-messages');
-    if (!list) return;
-
-    list.querySelector('.relay-notice')?.remove();
-
-    if (list.querySelector(`[data-message-id="${Number(message.id)}"]`)) {
-        return;
-    }
-
+function buildMessageBubble(message) {
     const bubble = document.createElement('div');
     bubble.className = 'relay-message';
     bubble.dataset.messageId = String(message.id);
-
-    if (Number(message.senderId) === Number(currentUser?.id)) {
-        bubble.classList.add('mine');
-    }
+    const mine = Number(message.senderId) === Number(currentUser?.id);
+    if (mine) bubble.classList.add('mine');
 
     const body = document.createElement('div');
-    body.textContent = message.body;
+    body.className = 'relay-message-body';
+    const isDeleted = Boolean(message.deleted || message.deletedAt || message.type === 'deleted' || message.messageType === 'deleted');
+
+    if (isDeleted) {
+        body.classList.add('is-deleted');
+        body.textContent = '🚫 This message was deleted';
+    } else if (message.type === 'voice' || message.messageType === 'voice' || message.messageType === 'audio') {
+        const voice = document.createElement('div');
+        voice.className = 'relay-voice';
+        const icon = document.createElement('span');
+        icon.textContent = '🎤';
+        const audio = document.createElement('audio');
+        audio.controls = true;
+        audio.preload = 'none';
+        audio.src = message.audioUrl || `/api/messages/${message.id}/audio`;
+        audio.setAttribute('aria-label', 'Voice message');
+        voice.append(icon, audio);
+        body.append(voice);
+    } else {
+        body.textContent = message.body || '';
+    }
+    bubble.append(body);
 
     const meta = document.createElement('div');
     meta.className = 'relay-message-meta';
-
-    if (!bubble.classList.contains('mine')) {
+    if (!mine) {
         const sender = document.createElement('span');
         sender.textContent = message.senderName || 'Relay user';
         meta.append(sender);
     }
-
     const time = document.createElement('span');
     time.textContent = formatTime(message.createdAt);
     meta.append(time);
+    if (message.editedAt && !isDeleted) {
+        const edited = document.createElement('span');
+        edited.className = 'relay-message-edited';
+        edited.textContent = 'edited';
+        meta.append(edited);
+    }
+    bubble.append(meta);
 
-    bubble.append(body, meta);
+    if (mine && !isDeleted) {
+        const actions = document.createElement('div');
+        actions.className = 'relay-message-actions';
+        const trigger = document.createElement('button');
+        trigger.type = 'button';
+        trigger.className = 'relay-message-more';
+        trigger.textContent = '⋯';
+        trigger.title = 'Message options';
+        trigger.setAttribute('aria-label', 'Message options');
+        trigger.setAttribute('aria-expanded', 'false');
+
+        const menu = document.createElement('div');
+        menu.className = 'relay-message-menu';
+        menu.hidden = true;
+
+        const isText = (message.type || message.messageType || 'text') === 'text';
+        if (isText) {
+            const edit = document.createElement('button');
+            edit.type = 'button';
+            edit.textContent = '✏️  Edit message';
+            edit.addEventListener('click', () => {
+                menu.hidden = true;
+                trigger.setAttribute('aria-expanded', 'false');
+                const nextBody = window.prompt('Edit your message:', message.body || '');
+                if (nextBody === null) return;
+                const trimmed = nextBody.trim();
+                if (!trimmed || trimmed === (message.body || '')) return;
+                if (trimmed.length > 4000) {
+                    showRelayToast('Messages can contain up to 4000 characters.', 'error');
+                    return;
+                }
+                socket.emit('chat:edit', { messageId: Number(message.id), body: trimmed }, result => {
+                    if (!result?.ok) {
+                        showRelayToast(result?.error || 'Could not edit message.', 'error');
+                        return;
+                    }
+                    showRelayToast('Message updated');
+                });
+            });
+            menu.append(edit);
+        }
+
+        const remove = document.createElement('button');
+        remove.type = 'button';
+        remove.className = 'is-danger';
+        remove.textContent = '🗑️  Delete for everyone';
+        remove.addEventListener('click', () => {
+            menu.hidden = true;
+            trigger.setAttribute('aria-expanded', 'false');
+            if (!window.confirm('Delete this message for everyone in the conversation?')) return;
+            socket.emit('chat:delete', { messageId: Number(message.id) }, result => {
+                if (!result?.ok) {
+                    showRelayToast(result?.error || 'Could not delete message.', 'error');
+                    return;
+                }
+                showRelayToast('Message deleted');
+            });
+        });
+        menu.append(remove);
+        trigger.addEventListener('click', event => {
+            event.stopPropagation();
+            const opening = menu.hidden;
+            document.querySelectorAll('.relay-message-menu').forEach(item => { item.hidden = true; });
+            document.querySelectorAll('.relay-message-more').forEach(item => item.setAttribute('aria-expanded', 'false'));
+            menu.hidden = !opening;
+            trigger.setAttribute('aria-expanded', String(opening));
+        });
+        actions.append(trigger, menu);
+        bubble.append(actions);
+    }
+    return bubble;
+}
+
+function appendMessage(message) {
+    const list = $('#relay-messages');
+    if (!list) return;
+    list.querySelector('.relay-notice')?.remove();
+    const existing = list.querySelector(`[data-message-id="${Number(message.id)}"]`);
+    const bubble = buildMessageBubble(message);
+    if (existing) {
+        existing.replaceWith(bubble);
+        return;
+    }
     list.append(bubble);
     list.scrollTop = list.scrollHeight;
+}
+
+function applyMessageUpdate(message) {
+    const list = $('#relay-messages');
+    if (!list || Number(message.conversationId) !== Number(activeConversationId)) return;
+    const existing = list.querySelector(`[data-message-id="${Number(message.id)}"]`);
+    if (!existing) return;
+    const updated = {
+        id: message.id,
+        conversationId: message.conversationId,
+        senderId: message.senderId,
+        senderName: currentUser?.displayName || 'You',
+        body: message.body,
+        type: message.messageType || 'text',
+        messageType: message.messageType || 'text',
+        editedAt: message.editedAt,
+        deletedAt: message.deletedAt,
+        deleted: Boolean(message.deletedAt)
+    };
+    existing.replaceWith(buildMessageBubble(updated));
 }
 
 async function openConversation(conversation) {
@@ -617,6 +857,12 @@ async function openConversation(conversation) {
 
     heading.append(title, subtitle);
 
+    const historyButton = document.createElement('button');
+    historyButton.type = 'button'; historyButton.className = 'relay-call-button';
+    historyButton.textContent = '◷'; historyButton.title = 'Call history';
+    historyButton.setAttribute('aria-label', 'Call history');
+    historyButton.addEventListener('click', showCallHistory);
+
     const callButton = document.createElement('button');
     callButton.type = 'button';
     callButton.className = 'relay-call-button';
@@ -625,7 +871,7 @@ async function openConversation(conversation) {
     callButton.setAttribute('aria-label', 'Start voice call');
     callButton.addEventListener('click', () => startVoiceCall(conversation));
 
-    header.append(avatar, heading, callButton);
+    header.append(avatar, heading, historyButton, callButton);
 
     const messages = document.createElement('div');
     messages.className = 'relay-messages';
@@ -650,8 +896,228 @@ async function openConversation(conversation) {
     send.type = 'submit';
     send.textContent = 'Send';
 
-    composer.append(input, send);
-    layout.append(header, messages, composer);
+    const emojiButton = document.createElement('button');
+    emojiButton.type = 'button';
+    emojiButton.className = 'relay-tool relay-emoji-button';
+    emojiButton.textContent = '😊';
+    emojiButton.title = 'Open emoji picker';
+    emojiButton.setAttribute('aria-label', 'Open emoji picker');
+
+    const voiceButton = document.createElement('button');
+    voiceButton.type = 'button';
+    voiceButton.className = 'relay-tool relay-mic-button';
+    voiceButton.textContent = '🎙️';
+    voiceButton.title = 'Record voice message';
+    voiceButton.setAttribute('aria-label', 'Start voice recording');
+
+    const soundButton = document.createElement('button');
+    soundButton.type = 'button';
+    soundButton.className = 'relay-tool relay-sound-button';
+    soundButton.textContent = relaySoundsEnabled() ? '🔔' : '🔕';
+    soundButton.title = relaySoundsEnabled() ? 'Mute message sounds' : 'Enable message sounds';
+    soundButton.setAttribute('aria-label', soundButton.title);
+    soundButton.setAttribute('aria-pressed', String(relaySoundsEnabled()));
+    soundButton.addEventListener('click', () => {
+        const enabled = !relaySoundsEnabled();
+        localStorage.setItem(RELAY_SOUND_KEY, String(enabled));
+        soundButton.textContent = enabled ? '🔔' : '🔕';
+        soundButton.title = enabled ? 'Mute message sounds' : 'Enable message sounds';
+        soundButton.setAttribute('aria-label', soundButton.title);
+        soundButton.setAttribute('aria-pressed', String(enabled));
+        if (enabled) { unlockRelayAudio(); playRelaySound('sent'); }
+        showRelayToast(enabled ? 'Message sounds enabled' : 'Message sounds muted');
+    });
+
+    composer.append(emojiButton, voiceButton, soundButton, input, send);
+
+    const emojiGroups = {
+        'Popular': ['😀','😂','🥹','😍','😎','😭','😊','😉','🤔','🙌','🙏','💀'],
+        'Reactions': ['👍','👎','👏','🔥','❤️','💯','✨','🎉','🥳','🤝','👀','🫶'],
+        'Faces': ['😅','🤣','🥰','😘','🤩','🥲','😴','🤯','😤','🤗','🤫','🫡'],
+        'Objects': ['🚀','🎧','🎮','📸','💻','⚡','🌈','☕','🍕','🎵','🏆','💡']
+    };
+
+    const emojiSearchTerms = {
+        '😀': 'happy smile grin', '😂': 'laugh funny tears joy',
+        '🥹': 'touched emotional teary', '😍': 'love heart eyes',
+        '😎': 'cool sunglasses', '😭': 'cry sad tears',
+        '😊': 'smile happy blush', '😉': 'wink playful',
+        '🤔': 'think question wonder', '🙌': 'celebrate hands praise',
+        '🙏': 'please thanks prayer', '💀': 'dead skull funny',
+        '👍': 'like yes approve', '👎': 'dislike no',
+        '👏': 'clap applause', '🔥': 'fire lit hot',
+        '❤️': 'love heart red', '💯': 'hundred perfect',
+        '✨': 'sparkle magic shine', '🎉': 'party celebration',
+        '🥳': 'party birthday', '🤝': 'handshake deal',
+        '👀': 'eyes look watch', '🫶': 'heart hands love',
+        '😅': 'nervous sweat smile', '🤣': 'rofl laugh',
+        '🥰': 'love affection', '😘': 'kiss love',
+        '🤩': 'star struck excited', '🥲': 'smile tear',
+        '😴': 'sleep tired', '🤯': 'mind blown shock',
+        '😤': 'angry frustrated', '🤗': 'hug hello',
+        '🤫': 'quiet secret', '🫡': 'salute respect',
+        '🚀': 'rocket launch space', '🎧': 'headphones music',
+        '🎮': 'game gaming controller', '📸': 'camera photo',
+        '💻': 'computer laptop coding', '⚡': 'lightning energy',
+        '🌈': 'rainbow colorful', '☕': 'coffee drink',
+        '🍕': 'pizza food', '🎵': 'music note song',
+        '🏆': 'trophy win award', '💡': 'idea light bulb'
+    };
+
+    emojiButton.addEventListener('click', () => {
+        let tray = layout.querySelector('.relay-emoji-tray');
+        if (tray) { tray.remove(); emojiButton.setAttribute('aria-expanded', 'false'); return; }
+
+        tray = document.createElement('section');
+        tray.className = 'relay-emoji-tray';
+        tray.setAttribute('aria-label', 'Emoji picker');
+
+        const search = document.createElement('input');
+        search.className = 'relay-emoji-search';
+        search.type = 'search';
+        search.placeholder = 'Find an emoji…';
+        search.setAttribute('aria-label', 'Search emoji');
+        tray.append(search);
+
+        const grid = document.createElement('div');
+        grid.className = 'relay-emoji-grid';
+        tray.append(grid);
+
+        const renderEmojiGrid = (query = '') => {
+            grid.replaceChildren();
+            const normalized = query.trim().toLowerCase();
+            Object.entries(emojiGroups).forEach(([group, emojis]) => {
+                const matches = emojis.filter(emoji =>
+                    !normalized ||
+                    group.toLowerCase().includes(normalized) ||
+                    (emojiSearchTerms[emoji] || '').includes(normalized)
+                );
+                if (!matches.length) return;
+                const label = document.createElement('div');
+                label.className = 'relay-emoji-group-title';
+                label.textContent = group;
+                grid.append(label);
+                const row = document.createElement('div');
+                row.className = 'relay-emoji-group';
+                matches.forEach(emoji => {
+                    const choice = document.createElement('button');
+                    choice.type = 'button';
+                    choice.textContent = emoji;
+                    choice.setAttribute('aria-label', `Insert ${emoji}`);
+                    choice.addEventListener('click', () => {
+                        const start = input.selectionStart ?? input.value.length;
+                        const end = input.selectionEnd ?? input.value.length;
+                        input.setRangeText(emoji, start, end, 'end');
+                        input.focus();
+                    });
+                    row.append(choice);
+                });
+                grid.append(row);
+            });
+            if (!grid.children.length) grid.textContent = 'No matching emoji group.';
+        };
+        search.addEventListener('input', () => renderEmojiGrid(search.value));
+        renderEmojiGrid();
+        layout.insertBefore(tray, composer);
+        emojiButton.setAttribute('aria-expanded', 'true');
+        search.focus();
+    });
+
+    const recordingStatus = document.createElement('div');
+    recordingStatus.className = 'relay-recording-status';
+    recordingStatus.hidden = true;
+    recordingStatus.innerHTML = '<span class="relay-recording-dot"></span><span class="relay-recording-label">Recording voice message</span><span class="relay-recording-time">00:00</span><button type="button" class="relay-recording-stop">Stop & send</button>';
+    layout.append(recordingStatus);
+
+    let recorder = null, recordingStream = null, recordingStartedAt = 0, recordingTimer = null;
+    const recordingTime = recordingStatus.querySelector('.relay-recording-time');
+    const recordingLabel = recordingStatus.querySelector('.relay-recording-label');
+    const stopRecordingButton = recordingStatus.querySelector('.relay-recording-stop');
+
+    const stopRecording = () => {
+        if (recorder?.state === 'recording') recorder.stop();
+    };
+    stopRecordingButton.addEventListener('click', stopRecording);
+    voiceButton.addEventListener('click', async () => {
+        if (recorder?.state === 'recording') { stopRecording(); return; }
+        if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) {
+            showRelayToast('Voice recording is not supported in this browser.', 'error');
+            playRelaySound('error');
+            return;
+        }
+        try {
+            unlockRelayAudio();
+            recordingStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+            const formats = ['audio/webm;codecs=opus','audio/webm','audio/ogg;codecs=opus'];
+            const format = formats.find(type => MediaRecorder.isTypeSupported(type));
+            recorder = new MediaRecorder(recordingStream, format ? { mimeType: format } : undefined);
+            const chunks = [];
+            recorder.ondataavailable = event => { if (event.data?.size) chunks.push(event.data); };
+            recorder.onstop = () => {
+                clearInterval(recordingTimer);
+                recordingStream?.getTracks().forEach(track => track.stop());
+                recordingStream = null;
+                voiceButton.textContent = '🎙️';
+                voiceButton.classList.remove('is-recording');
+                voiceButton.title = 'Record voice message';
+                voiceButton.setAttribute('aria-label', 'Start voice recording');
+                recordingStatus.hidden = true;
+
+                const blob = new Blob(chunks, { type: recorder.mimeType || 'audio/webm' });
+                if (!blob.size) return;
+                if (blob.size > 1300000) {
+                    showRelayToast('Recording is too large. Try a shorter clip.', 'error');
+                    playRelaySound('error');
+                    return;
+                }
+
+                recordingLabel.textContent = 'Sending voice message…';
+                recordingTime.textContent = ' ';
+                recordingStatus.hidden = false;
+                const reader = new FileReader();
+                reader.onload = () => {
+                    const mime = (blob.type || 'audio/webm').split(';')[0];
+                    const audioBase64 = String(reader.result).split(',')[1] || '';
+                    socket.emit('chat:voice', {
+                        conversationId: id,
+                        audioBase64,
+                        mimeType: mime,
+                        durationSeconds: Math.max(1, Math.round((Date.now() - recordingStartedAt) / 1000))
+                    }, result => {
+                        recordingStatus.hidden = true;
+                        if (!result?.ok) {
+                            showRelayToast(result?.error || 'Voice message could not be sent.', 'error');
+                            playRelaySound('error');
+                            return;
+                        }
+                        playRelaySound('sent');
+                        showRelayToast('Voice message sent');
+                    });
+                };
+                reader.readAsDataURL(blob);
+            };
+            recordingStartedAt = Date.now();
+            recorder.start();
+            voiceButton.textContent = '⏹';
+            voiceButton.classList.add('is-recording');
+            voiceButton.title = 'Stop and send recording';
+            voiceButton.setAttribute('aria-label', 'Stop and send recording');
+            recordingStatus.hidden = false;
+            recordingLabel.textContent = 'Recording voice message';
+            recordingTime.textContent = '00:00';
+            recordingTimer = setInterval(() => {
+                const seconds = Math.min(60, Math.floor((Date.now() - recordingStartedAt) / 1000));
+                recordingTime.textContent = `${String(Math.floor(seconds / 60)).padStart(2, '0')}:${String(seconds % 60).padStart(2, '0')}`;
+            }, 250);
+            setTimeout(() => { if (recorder?.state === 'recording') stopRecording(); }, 60000);
+        } catch (error) {
+            recordingStream?.getTracks().forEach(track => track.stop());
+            recordingStream = null;
+            showRelayToast(error.message || 'Microphone access was denied.', 'error');
+            playRelaySound('error');
+        }
+    });
+    layout.append(header, messages, recordingStatus, composer);
     chatPanel.append(layout);
 
     joinConversation(id);
@@ -662,14 +1128,18 @@ async function openConversation(conversation) {
 
         messages.replaceChildren();
 
-        if (!data.messages?.length) {
+        const messageHistory = Array.isArray(data)
+            ? data
+            : (Array.isArray(data.messages) ? data.messages : []);
+
+        if (!messageHistory.length) {
             const notice = document.createElement('div');
             notice.className = 'relay-notice';
             notice.textContent =
                 'This is the beginning of your conversation. Say hello!';
             messages.append(notice);
         } else {
-            data.messages.forEach(appendMessage);
+            messageHistory.forEach(appendMessage);
         }
     } catch (error) {
         if (requestId === chatRequest) {
@@ -693,11 +1163,14 @@ async function openConversation(conversation) {
             send.disabled = false;
 
             if (!result?.ok) {
-                alert(result?.error || 'Message could not be sent.');
+                showRelayToast(result?.error || 'Message could not be sent.', 'error');
+                playRelaySound('error');
                 return;
             }
 
             input.value = '';
+            playRelaySound('sent');
+            showRelayToast('Message sent');
             input.focus();
         });
     });
@@ -713,6 +1186,52 @@ async function openConversation(conversation) {
 }
 
 // VOICE CALLING
+
+async function showCallHistory() {
+    document.querySelector('.relay-call-history')?.remove();
+    const overlay = document.createElement('div');
+    overlay.className = 'relay-call-history';
+    overlay.setAttribute('role', 'dialog');
+    overlay.setAttribute('aria-modal', 'true');
+    const card = document.createElement('section');
+    card.className = 'relay-call-history-card';
+    const close = document.createElement('button');
+    close.type = 'button';
+    close.textContent = 'Close';
+    close.addEventListener('click', () => overlay.remove());
+    const title = document.createElement('h2');
+    title.textContent = '📞 Call history';
+    const list = document.createElement('div');
+    list.textContent = 'Loading call history…';
+    card.append(close, title, list);
+    overlay.addEventListener('click', event => {
+        if (event.target === overlay) overlay.remove();
+    });
+    overlay.append(card);
+    document.body.append(overlay);
+
+    try {
+        const data = await api('/api/calls');
+        list.replaceChildren();
+        if (!data.calls?.length) {
+            const empty = document.createElement('p');
+            empty.textContent = 'No calls yet.';
+            list.append(empty);
+            return;
+        }
+        data.calls.forEach(call => {
+            const row = document.createElement('div');
+            row.className = 'relay-call-history-item';
+            const duration = Number(call.duration_seconds) || 0;
+            const when = new Date(call.started_at);
+            const dateText = Number.isNaN(when.getTime()) ? '' : when.toLocaleString();
+            row.textContent = `${call.direction === 'outgoing' ? '↗' : '↙'} ${call.peer_name || 'Relay contact'} · ${call.status} · ${duration ? `${Math.floor(duration / 60)}m ${duration % 60}s` : 'No answer'} · ${dateText}`;
+            list.append(row);
+        });
+    } catch (error) {
+        list.textContent = error.message || 'Could not load call history.';
+    }
+}
 
 function socketRequest(eventName, payload) {
     return new Promise((resolve, reject) => {
@@ -843,7 +1362,7 @@ async function createPeerConnection() {
         if (peerConnection !== pc || !currentCall) return;
 
         if (pc.connectionState === 'connected') {
-            currentCall.status = 'connected';
+            currentCall.status = 'connected'; currentCall.startedAt ||= Date.now();
             updateCallScreen('Connected • Voice call');
         } else if (pc.connectionState === 'connecting') {
             updateCallScreen('Connecting audio…');
@@ -953,9 +1472,10 @@ function updateCallScreen(message) {
             const mute = makeCallButton('Mute', '', toggleMute);
             mute.dataset.callMute = '';
 
+            const speaker = makeCallButton('Speaker on', '', toggleSpeaker); speaker.dataset.callSpeaker = '';
+            const duration = document.createElement('span'); duration.className = 'relay-call-duration'; duration.dataset.callDuration = ''; duration.textContent = '00:00';
             const end = makeCallButton('End call', 'end', () => endVoiceCall());
-
-            actions.append(mute, end);
+            actions.append(mute, speaker, duration, end); startCallDurationTicker();
         }
     }
 }
@@ -968,6 +1488,21 @@ function showCallError(message) {
 
     error.textContent = message;
     error.hidden = false;
+}
+
+let callDurationTicker = null;
+function startCallDurationTicker() {
+    if (callDurationTicker) return;
+    callDurationTicker = setInterval(() => {
+        if (!currentCall?.startedAt || !callOverlay) return;
+        const seconds = Math.floor((Date.now() - currentCall.startedAt) / 1000);
+        const node = callOverlay.querySelector('[data-call-duration]');
+        if (node) node.textContent = `${String(Math.floor(seconds / 60)).padStart(2,'0')}:${String(seconds % 60).padStart(2,'0')}`;
+    }, 1000);
+}
+function toggleSpeaker() {
+    if (!remoteAudio) return; remoteAudio.muted = !remoteAudio.muted;
+    const button = callOverlay?.querySelector('[data-call-speaker]'); if (button) button.textContent = remoteAudio.muted ? 'Speaker off' : 'Speaker on';
 }
 
 function toggleMute() {
@@ -1025,6 +1560,7 @@ function removeCallScreen() {
 }
 
 function cleanupCall() {
+    if (callDurationTicker) { clearInterval(callDurationTicker); callDurationTicker = null; }
     if (peerConnection) {
         peerConnection.onicecandidate = null;
         peerConnection.ontrack = null;

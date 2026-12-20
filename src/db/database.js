@@ -76,6 +76,10 @@ db.initializeDatabase = async function () {
             edited_at TIMESTAMPTZ
         );
 
+        ALTER TABLE messages ADD COLUMN IF NOT EXISTS message_type TEXT NOT NULL DEFAULT 'text';
+        ALTER TABLE messages ADD COLUMN IF NOT EXISTS media_data BYTEA;
+        ALTER TABLE messages ADD COLUMN IF NOT EXISTS media_mime TEXT;
+
         CREATE INDEX IF NOT EXISTS idx_messages_conversation
             ON messages(conversation_id, id);
 
@@ -88,6 +92,28 @@ db.initializeDatabase = async function () {
 
         CREATE INDEX IF NOT EXISTS idx_receipts_user
             ON read_receipts(user_id);
+
+        ALTER TABLE messages
+            ADD COLUMN IF NOT EXISTS message_type TEXT NOT NULL DEFAULT 'text',
+            ADD COLUMN IF NOT EXISTS media_data BYTEA,
+            ADD COLUMN IF NOT EXISTS media_mime TEXT,
+            ADD COLUMN IF NOT EXISTS duration_seconds INTEGER,
+            ADD COLUMN IF NOT EXISTS deleted_at TIMESTAMPTZ;
+
+        CREATE TABLE IF NOT EXISTS call_logs (
+            call_id TEXT PRIMARY KEY,
+            conversation_id INTEGER NOT NULL REFERENCES conversations(id) ON DELETE CASCADE,
+            caller_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+            recipient_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+            status TEXT NOT NULL DEFAULT 'ringing',
+            started_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+            answered_at TIMESTAMPTZ,
+            ended_at TIMESTAMPTZ,
+            duration_seconds INTEGER NOT NULL DEFAULT 0
+        );
+
+        CREATE INDEX IF NOT EXISTS idx_call_logs_participants
+            ON call_logs(caller_id, recipient_id, started_at DESC);
     `);
 
     console.log('RELAY DATABASE ONLINE');
