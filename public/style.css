@@ -785,3 +785,62 @@ button:focus-visible, input:focus-visible, textarea:focus-visible { outline: 2px
 @media (prefers-reduced-motion: reduce) {
   .profile-card { will-change: auto; }
 }
+
+
+/* Sidebar navigation: animate the layout track as well as the panel */
+@media (min-width: 761px) {
+  .app {
+    transition: grid-template-columns .58s cubic-bezier(.22, 1, .36, 1);
+  }
+
+  .app .sidebar {
+    min-width: 0;
+    transform: translateX(0);
+    filter: blur(0);
+    transition:
+      width .58s cubic-bezier(.22, 1, .36, 1),
+      padding .58s cubic-bezier(.22, 1, .36, 1),
+      opacity .24s ease,
+      transform .58s cubic-bezier(.22, 1, .36, 1),
+      filter .34s ease,
+      border-color .3s ease;
+    will-change: width, transform, opacity;
+  }
+
+  .app.sidebar-collapsed .sidebar {
+    transform: translateX(-22px);
+    filter: blur(5px);
+  }
+
+  .app-rail .rail-brand {
+    transition: transform .42s cubic-bezier(.22, 1, .36, 1), background .2s ease;
+  }
+
+  .app.sidebar-collapsed .app-rail .rail-brand {
+    transform: rotate(-8deg) scale(.96);
+  }
+}
+
+@media (max-width: 760px) {
+  .sidebar {
+    transition:
+      transform .48s cubic-bezier(.22, 1, .36, 1),
+      box-shadow .38s ease;
+    will-change: transform;
+  }
+
+  .sidebar-backdrop {
+    transition: opacity .38s ease;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .app,
+  .app .sidebar,
+  .app-rail .rail-brand,
+  .sidebar-backdrop {
+    transition-duration: .01ms !important;
+    animation-duration: .01ms !important;
+    will-change: auto !important;
+  }
+}
