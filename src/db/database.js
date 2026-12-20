@@ -97,7 +97,8 @@ db.initializeDatabase = async function () {
             ADD COLUMN IF NOT EXISTS message_type TEXT NOT NULL DEFAULT 'text',
             ADD COLUMN IF NOT EXISTS media_data BYTEA,
             ADD COLUMN IF NOT EXISTS media_mime TEXT,
-            ADD COLUMN IF NOT EXISTS duration_seconds INTEGER;
+            ADD COLUMN IF NOT EXISTS duration_seconds INTEGER,
+            ADD COLUMN IF NOT EXISTS deleted_at TIMESTAMPTZ;
 
         CREATE TABLE IF NOT EXISTS call_logs (
             call_id TEXT PRIMARY KEY,
