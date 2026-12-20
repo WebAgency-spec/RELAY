@@ -30,6 +30,33 @@ let pendingIceCandidates = [];
 let callActionInProgress = false;
 
 const originalWelcome = chatPanel.innerHTML;
+const RELAY_THEME_KEY = 'relay_theme';
+function applyRelayTheme(theme) {
+    const next = theme === 'light' ? 'light' : 'dark';
+    document.documentElement.dataset.theme = next;
+    localStorage.setItem(RELAY_THEME_KEY, next);
+    const button = document.getElementById('relay-theme-toggle');
+    if (button) {
+        button.querySelector('[data-theme-label]').textContent = next === 'dark' ? 'Dark appearance' : 'Light appearance';
+        button.querySelector('[data-theme-icon]').textContent = next === 'dark' ? '☾' : '☀';
+        button.setAttribute('aria-label', `Switch to ${next === 'dark' ? 'light' : 'dark'} appearance`);
+    }
+}
+function installRelayThemeControl() {
+    const footer = document.querySelector('.sidebar-footer');
+    if (!footer || document.getElementById('relay-theme-toggle')) return;
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.id = 'relay-theme-toggle';
+    button.className = 'relay-theme-toggle';
+    button.innerHTML = '<span data-theme-label>Dark appearance</span><span data-theme-icon>☾</span>';
+    button.addEventListener('click', () => applyRelayTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'));
+    const profileButton = footer.querySelector('#edit-profile');
+    footer.insertBefore(button, profileButton || footer.firstChild);
+    applyRelayTheme(localStorage.getItem(RELAY_THEME_KEY) || 'dark');
+}
+applyRelayTheme(localStorage.getItem(RELAY_THEME_KEY) || 'dark');
+
 
 const RELAY_SOUND_KEY = 'relay_sound_enabled';
 let relayAudioContext = null;
@@ -344,6 +371,7 @@ function addChatStyles() {
 
 async function showApp(user) {
     currentUser = user;
+    installRelayThemeControl();
     loginScreen.hidden = true;
     appScreen.hidden = false;
 
