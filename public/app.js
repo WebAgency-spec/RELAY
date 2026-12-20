@@ -372,6 +372,16 @@ function connectSocket() {
         console.error('Relay connection error:', error.message);
     });
 
+    socket.on('chat:message:updated', (message) => {
+        applyMessageUpdate(message);
+        loadConversations().catch(console.error);
+    });
+
+    socket.on('chat:message:deleted', (message) => {
+        applyMessageUpdate({ ...message, deletedAt: message.deletedAt || true, messageType: 'deleted' });
+        loadConversations().catch(console.error);
+    });
+
     socket.on('chat:message', (message) => {
         const isMine = Number(message.senderId) === Number(currentUser?.id);
         if (!isMine) {
@@ -629,19 +639,21 @@ function formatTime(value) {
     });
 }
 
-function appendMessage(message) {
-    const list = $('#relay-messages');
-    if (!list) return;
-    list.querySelector('.relay-notice')?.remove();
-    if (list.querySelector(`[data-message-id="${Number(message.id)}"]`)) return;
-
+function buildMessageBubble(message) {
     const bubble = document.createElement('div');
     bubble.className = 'relay-message';
     bubble.dataset.messageId = String(message.id);
-    if (Number(message.senderId) === Number(currentUser?.id)) bubble.classList.add('mine');
+    const mine = Number(message.senderId) === Number(currentUser?.id);
+    if (mine) bubble.classList.add('mine');
 
     const body = document.createElement('div');
-    if (message.type === 'voice' || message.messageType === 'audio') {
+    body.className = 'relay-message-body';
+    const isDeleted = Boolean(message.deleted || message.deletedAt || message.type === 'deleted' || message.messageType === 'deleted');
+
+    if (isDeleted) {
+        body.classList.add('is-deleted');
+        body.textContent = '🚫 This message was deleted';
+    } else if (message.type === 'voice' || message.messageType === 'voice' || message.messageType === 'audio') {
         const voice = document.createElement('div');
         voice.className = 'relay-voice';
         const icon = document.createElement('span');
@@ -660,7 +672,7 @@ function appendMessage(message) {
 
     const meta = document.createElement('div');
     meta.className = 'relay-message-meta';
-    if (!bubble.classList.contains('mine')) {
+    if (!mine) {
         const sender = document.createElement('span');
         sender.textContent = message.senderName || 'Relay user';
         meta.append(sender);
@@ -668,9 +680,119 @@ function appendMessage(message) {
     const time = document.createElement('span');
     time.textContent = formatTime(message.createdAt);
     meta.append(time);
+    if (message.editedAt && !isDeleted) {
+        const edited = document.createElement('span');
+        edited.className = 'relay-message-edited';
+        edited.textContent = 'edited';
+        meta.append(edited);
+    }
     bubble.append(meta);
+
+    if (mine && !isDeleted) {
+        const actions = document.createElement('div');
+        actions.className = 'relay-message-actions';
+        const trigger = document.createElement('button');
+        trigger.type = 'button';
+        trigger.className = 'relay-message-more';
+        trigger.textContent = '⋯';
+        trigger.title = 'Message options';
+        trigger.setAttribute('aria-label', 'Message options');
+        trigger.setAttribute('aria-expanded', 'false');
+
+        const menu = document.createElement('div');
+        menu.className = 'relay-message-menu';
+        menu.hidden = true;
+
+        const isText = (message.type || message.messageType || 'text') === 'text';
+        if (isText) {
+            const edit = document.createElement('button');
+            edit.type = 'button';
+            edit.textContent = '✏️  Edit message';
+            edit.addEventListener('click', () => {
+                menu.hidden = true;
+                trigger.setAttribute('aria-expanded', 'false');
+                const nextBody = window.prompt('Edit your message:', message.body || '');
+                if (nextBody === null) return;
+                const trimmed = nextBody.trim();
+                if (!trimmed || trimmed === (message.body || '')) return;
+                if (trimmed.length > 4000) {
+                    showRelayToast('Messages can contain up to 4000 characters.', 'error');
+                    return;
+                }
+                socket.emit('chat:edit', { messageId: Number(message.id), body: trimmed }, result => {
+                    if (!result?.ok) {
+                        showRelayToast(result?.error || 'Could not edit message.', 'error');
+                        return;
+                    }
+                    showRelayToast('Message updated');
+                });
+            });
+            menu.append(edit);
+        }
+
+        const remove = document.createElement('button');
+        remove.type = 'button';
+        remove.className = 'is-danger';
+        remove.textContent = '🗑️  Delete for everyone';
+        remove.addEventListener('click', () => {
+            menu.hidden = true;
+            trigger.setAttribute('aria-expanded', 'false');
+            if (!window.confirm('Delete this message for everyone in the conversation?')) return;
+            socket.emit('chat:delete', { messageId: Number(message.id) }, result => {
+                if (!result?.ok) {
+                    showRelayToast(result?.error || 'Could not delete message.', 'error');
+                    return;
+                }
+                showRelayToast('Message deleted');
+            });
+        });
+        menu.append(remove);
+        trigger.addEventListener('click', event => {
+            event.stopPropagation();
+            const opening = menu.hidden;
+            document.querySelectorAll('.relay-message-menu').forEach(item => { item.hidden = true; });
+            document.querySelectorAll('.relay-message-more').forEach(item => item.setAttribute('aria-expanded', 'false'));
+            menu.hidden = !opening;
+            trigger.setAttribute('aria-expanded', String(opening));
+        });
+        actions.append(trigger, menu);
+        bubble.append(actions);
+    }
+    return bubble;
+}
+
+function appendMessage(message) {
+    const list = $('#relay-messages');
+    if (!list) return;
+    list.querySelector('.relay-notice')?.remove();
+    const existing = list.querySelector(`[data-message-id="${Number(message.id)}"]`);
+    const bubble = buildMessageBubble(message);
+    if (existing) {
+        existing.replaceWith(bubble);
+        return;
+    }
     list.append(bubble);
     list.scrollTop = list.scrollHeight;
+}
+
+function applyMessageUpdate(message) {
+    const list = $('#relay-messages');
+    if (!list || Number(message.conversationId) !== Number(activeConversationId)) return;
+    const existing = list.querySelector(`[data-message-id="${Number(message.id)}"]`);
+    if (!existing) return;
+    const updated = {
+        id: message.id,
+        conversationId: message.conversationId,
+        senderId: message.senderId,
+        senderName: currentUser?.displayName || 'You',
+        body: message.body,
+        type: message.messageType || 'text',
+        messageType: message.messageType || 'text',
+        editedAt: message.editedAt,
+        deletedAt: message.deletedAt,
+        deleted: Boolean(message.deletedAt)
+    };
+    existing.replaceWith(buildMessageBubble(updated));
 }
 
 async function openConversation(conversation) {
