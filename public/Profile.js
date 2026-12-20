@@ -46,11 +46,62 @@
         return data;
     }
 
+    let profileMotion = false;
+
+    function reducedMotion() {
+        return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    }
+
+    function travelFrom(element, reverse = false) {
+        const card = modal.querySelector('.profile-card');
+        if (!card || reducedMotion()) return Promise.resolve();
+
+        const source = (reverse ? openButton : element)?.getBoundingClientRect();
+        const target = (reverse ? openButton : card).getBoundingClientRect();
+        if (!source || !target) return Promise.resolve();
+
+        const fromX = source.left + source.width / 2;
+        const fromY = source.top + source.height / 2;
+        const toX = target.left + target.width / 2;
+        const toY = target.top + target.height / 2;
+        const startTransform = `translate(${fromX - toX}px, ${fromY - toY}px) scale(${Math.max(.08, source.width / target.width)}, ${Math.max(.08, source.height / target.height)})`;
+
+        const animation = card.animate(
+            reverse
+                ? [{ transform: 'translate(0, 0) scale(1)', opacity: 1 }, { transform: startTransform, opacity: .72 }]
+                : [{ transform: startTransform, opacity: .72 }, { transform: 'translate(0, 0) scale(1)', opacity: 1 }],
+            {
+                duration: reverse ? 390 : 560,
+                easing: reverse
+                    ? 'cubic-bezier(.55, 0, .8, .35)'
+                    : 'cubic-bezier(.16, 1, .3, 1)',
+                fill: 'both'
+            }
+        );
+
+        const shade = modal.animate(
+            reverse
+                ? [{ backgroundColor: 'rgba(4,6,11,.78)' }, { backgroundColor: 'rgba(4,6,11,0)' }]
+                : [{ backgroundColor: 'rgba(4,6,11,0)' }, { backgroundColor: 'rgba(4,6,11,.78)' }],
+            { duration: reverse ? 300 : 460, easing: 'ease-out', fill: 'both' }
+        );
+
+        return Promise.all([animation.finished, shade.finished])
+            .catch(() => {})
+            .finally(() => {
+                animation.cancel();
+                shade.cancel();
+            });
+    }
+
     async function openProfile() {
+        if (profileMotion || !modal.hidden) return;
+        profileMotion = true;
         modal.hidden = false;
         document.body.classList.add('profile-open');
         showStatus('Loading profile...');
 
+        const entrance = travelFrom(openButton);
         try {
             const data = await api('/api/profile');
             const user = data.user || {};
@@ -60,15 +111,23 @@
             bioInput.value = user.bio || '';
 
             showStatus('');
-            displayNameInput.focus();
+            await entrance;
+            displayNameInput.focus({ preventScroll: true });
         } catch (error) {
             showStatus(error.message, true);
+            await entrance;
+        } finally {
+            profileMotion = false;
         }
     }
 
-    function closeProfile() {
+    async function closeProfile() {
+        if (profileMotion || modal.hidden) return;
+        profileMotion = true;
+        await travelFrom(openButton, true);
         modal.hidden = true;
         document.body.classList.remove('profile-open');
+        profileMotion = false;
     }
 
     openButton.addEventListener('click', openProfile);
