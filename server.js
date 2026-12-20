@@ -18,7 +18,7 @@ const server = http.createServer(app);
 
 // The browser client is served by this same origin, so cross-origin
 // Socket.IO access is unnecessary and remains disabled.
-const io = new Server(server, { maxHttpBufferSize: 2_000_000 });
+const io = new Server(server, { maxHttpBufferSize: 4 * 1024 * 1024 });
 
 app.set('trust proxy', 1);
 
