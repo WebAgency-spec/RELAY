@@ -266,6 +266,93 @@ module.exports = function registerChatHandlers(io, db, socket) {
             }
         });
 
+        // EDIT OWN TEXT MESSAGE
+        socket.on('chat:edit', async (payload, callback) => {
+            try {
+                const messageId = Number(payload?.messageId);
+                const body = typeof payload?.body === 'string' ? payload.body.trim() : '';
+                if (!Number.isSafeInteger(messageId) || messageId < 1 || !body || body.length > 4000) {
+                    return acknowledge(callback, { ok: false, error: 'Enter a message under 4000 characters.' });
+                }
+
+                const updated = await db.query(
+                    `UPDATE messages m
+                     SET body = $3, edited_at = NOW()
+                     WHERE m.id = $1 AND m.sender_id = $2
+                       AND m.message_type = 'text' AND m.deleted_at IS NULL
+                       AND EXISTS (
+                           SELECT 1 FROM conversation_members cm
+                           WHERE cm.conversation_id = m.conversation_id AND cm.user_id = $2
+                       )
+                     RETURNING m.id, m.conversation_id AS "conversationId",
+                               m.sender_id AS "senderId", m.body,
+                               m.edited_at AS "editedAt", m.created_at AS "createdAt"`,
+                    [messageId, userId, body]
+                );
+                if (!updated.rowCount) {
+                    return acknowledge(callback, { ok: false, error: 'This message cannot be edited.' });
+                }
+
+                const message = updated.rows[0];
+                const members = await db.query(
+                    'SELECT user_id FROM conversation_members WHERE conversation_id = $1',
+                    [message.conversationId]
+                );
+                for (const member of members.rows) {
+                    io.to(`user:${member.user_id}`).emit('chat:message:updated', message);
+                }
+                return acknowledge(callback, { ok: true, message });
+            } catch (error) {
+                console.error('Message edit failed:', error.message);
+                return acknowledge(callback, { ok: false, error: 'Could not edit this message.' });
+            }
+        });
+
+        // SOFT-DELETE OWN MESSAGE FOR EVERYONE
+        socket.on('chat:delete', async (payload, callback) => {
+            try {
+                const messageId = Number(payload?.messageId);
+                if (!Number.isSafeInteger(messageId) || messageId < 1) {
+                    return acknowledge(callback, { ok: false, error: 'Invalid message.' });
+                }
+
+                const deleted = await db.query(
+                    `UPDATE messages m
+                     SET body = 'This message was deleted',
+                         message_type = 'deleted',
+                         media_data = NULL,
+                         media_mime = NULL,
+                         duration_seconds = NULL,
+                         deleted_at = NOW()
+                     WHERE m.id = $1 AND m.sender_id = $2 AND m.deleted_at IS NULL
+                       AND EXISTS (
+                           SELECT 1 FROM conversation_members cm
+                           WHERE cm.conversation_id = m.conversation_id AND cm.user_id = $2
+                       )
+                     RETURNING m.id, m.conversation_id AS "conversationId",
+                               m.sender_id AS "senderId", m.body,
+                               m.message_type AS "messageType", m.deleted_at AS "deletedAt"`,
+                    [messageId, userId]
+                );
+                if (!deleted.rowCount) {
+                    return acknowledge(callback, { ok: false, error: 'This message cannot be deleted.' });
+                }
+
+                const message = deleted.rows[0];
+                const members = await db.query(
+                    'SELECT user_id FROM conversation_members WHERE conversation_id = $1',
+                    [message.conversationId]
+                );
+                for (const member of members.rows) {
+                    io.to(`user:${member.user_id}`).emit('chat:message:deleted', message);
+                }
+                return acknowledge(callback, { ok: true });
+            } catch (error) {
+                console.error('Message delete failed:', error.message);
+                return acknowledge(callback, { ok: false, error: 'Could not delete this message.' });
+            }
+        });
+
         // SEND VOICE MESSAGE
         socket.on('chat:voice', async (payload, callback) => {
             try {
